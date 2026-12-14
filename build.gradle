@@ -82,6 +82,11 @@ subprojects {
             testImplementation "org.junit.jupiter:junit-jupiter-api:5.6.0"
             testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
             testImplementation "org.testng:testng:${testngVersion}"
+            constraints {
+                implementation("org.apache.james:apache-mime4j-core:${mime4jVersion}") {
+                    because 'CVE-2024-21742: the 0.8.6 version pulled in by axiom-api (ballerina-lang) is vulnerable'
+                }
+            }
         }
 
         tasks.withType(Test).configureEach {
