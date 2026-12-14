@@ -76,23 +76,25 @@ public class GenerateChannelResourceFunctionNode implements Generator {
     @Override
     public FunctionDefinitionNode generate() throws GeneratorException {
         EventIdentifierConfig identifier = serviceType.identifier();
-        List<StatementNode> statements =
-                new ArrayList<>(GeneratePostResourceFunctionNode.buildVerifyStatements(webhookAuthConfig));
-        statements.addAll(GeneratePostResourceFunctionNode.buildPayloadStatements(formFieldConversions));
+        String channel = ChannelRoutes.servedPath(serviceType.address());
+        List<StatementNode> statements = new ArrayList<>();
+        statements.add(GeneratePostResourceFunctionNode.requestReceived(channel));
+        statements.addAll(GeneratePostResourceFunctionNode.buildVerifyStatements(webhookAuthConfig, channel));
+        statements.addAll(GeneratePostResourceFunctionNode.buildPayloadStatements(formFieldConversions, channel));
         if (EventIdentifierExtractor.X_BALLERINA_EVENT_TYPE_HEADER.equals(identifier.type())) {
-            statements.addAll(GeneratePostResourceFunctionNode.buildEventTypeFromHeaderStatements(identifier.name()));
+            statements.addAll(
+                    GeneratePostResourceFunctionNode.buildEventTypeFromHeaderStatements(identifier.name(), channel));
         } else {
-            statements.add(NodeParser.parseStatement(String.format(
-                    "string eventType = (check payload.%s).toString();", identifier.path())));
+            statements.addAll(
+                    GeneratePostResourceFunctionNode.buildEventTypeFromBodyStatements(identifier.path(), channel));
         }
-        statements.add(NodeParser.parseStatement("http:Response ackResponse = new;"));
-        statements.add(NodeParser.parseStatement("ackResponse.statusCode = http:STATUS_OK;"));
-        statements.add(NodeParser.parseStatement("check caller->respond(ackResponse);"));
+        statements.addAll(GeneratePostResourceFunctionNode.buildAckStatements(channel, "[eventType]"));
         statements.add(NodeParser.parseStatement(String.format(
                 "boolean|error dispatchResult = self.%s(%s, eventType);",
                 GenerateMatchChunkFuncNode.chunkFuncName(serviceType.serviceTypeName()),
                 GenerateDispatcherServiceNode.PAYLOAD_VAR_NAME)));
-        statements.add(NodeParser.parseStatement(GeneratePostResourceFunctionNode.unhandledAwareLog("eventType")));
+        statements.add(NodeParser.parseStatement(
+                GeneratePostResourceFunctionNode.unhandledAwareLog("eventType", channel)));
 
         List<Node> path = new ArrayList<>();
         for (String segment : ChannelRoutes.segments(serviceType.address())) {

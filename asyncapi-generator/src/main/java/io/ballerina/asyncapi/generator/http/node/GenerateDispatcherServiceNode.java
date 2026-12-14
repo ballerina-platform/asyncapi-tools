@@ -25,6 +25,7 @@ import io.ballerina.asyncapi.generator.http.model.HttpServiceType;
 import io.ballerina.asyncapi.generator.http.model.WebhookAuthConfig;
 import io.ballerina.asyncapi.generator.http.utils.ChannelRoutes;
 import io.ballerina.asyncapi.generator.http.utils.FormBodies;
+import io.ballerina.asyncapi.generator.http.utils.ObservabilityCode;
 import io.ballerina.asyncapi.generator.http.utils.RsaPublicKeys;
 import io.ballerina.asyncapi.generator.http.utils.SortedJsonBodies;
 import io.ballerina.compiler.syntax.tree.ClassDefinitionNode;
@@ -52,12 +53,10 @@ import static io.ballerina.compiler.syntax.tree.NodeFactory.createClassDefinitio
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createFunctionBodyBlockNode;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createFunctionDefinitionNode;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createFunctionSignatureNode;
-import static io.ballerina.compiler.syntax.tree.NodeFactory.createImplicitNewExpressionNode;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createMapTypeDescriptorNode;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createMappingConstructorExpressionNode;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createObjectFieldNode;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createOptionalTypeDescriptorNode;
-import static io.ballerina.compiler.syntax.tree.NodeFactory.createParenthesizedArgList;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createQualifiedNameReferenceNode;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createRequiredParameterNode;
 import static io.ballerina.compiler.syntax.tree.NodeFactory.createReturnTypeDescriptorNode;
@@ -76,7 +75,6 @@ import static io.ballerina.compiler.syntax.tree.SyntaxKind.ISOLATED_KEYWORD;
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.GT_TOKEN;
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.LT_TOKEN;
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.MAP_KEYWORD;
-import static io.ballerina.compiler.syntax.tree.SyntaxKind.NEW_KEYWORD;
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.OBJECT_METHOD_DEFINITION;
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.OPEN_BRACE_TOKEN;
 import static io.ballerina.compiler.syntax.tree.SyntaxKind.OPEN_PAREN_TOKEN;
@@ -101,6 +99,7 @@ public class GenerateDispatcherServiceNode implements Generator {
     public static final String PAYLOAD_VAR_NAME = "payload";
     private static final String NATIVE_HANDLER_TYPE = "NativeHandler";
     public static final String WEBHOOK_SECRET_FIELD = "webhookSecret";
+    private static final String OBSERVABILITY_PARAM = "observability";
 
     private final List<HttpServiceType> serviceTypes;
     private final EventIdentifierConfig identifierConfig;
@@ -157,8 +156,8 @@ public class GenerateDispatcherServiceNode implements Generator {
             for (String fieldName : getConfigFieldNames()) {
                 members.add(buildConfigField(fieldName));
             }
-            members.add(buildInitFunction());
         }
+        members.add(buildInitFunction());
         members.add(buildFunc(new GenerateAddServiceRefFuncNode()));
         members.add(buildFunc(new GenerateRemoveServiceRefFuncNode()));
         if (perChannel) {
@@ -168,7 +167,7 @@ public class GenerateDispatcherServiceNode implements Generator {
             }
         } else {
             members.add(buildFunc(new GeneratePostResourceFunctionNode(identifierConfig, webhookAuthConfig, batched)
-                    .withFormBodies(formFieldConversions)));
+                    .withFormBodies(formFieldConversions).withServiceTypes(serviceTypes)));
             if (batched) {
                 members.add(buildFunc(new GenerateDispatchBatchFuncNode(identifierConfig)));
             }
@@ -195,8 +194,8 @@ public class GenerateDispatcherServiceNode implements Generator {
         if (perChannel) {
             // Each channel's resource calls its own service's match function with the event type it read.
             for (HttpServiceType serviceType : serviceTypes) {
-                members.add(buildFunc(
-                        new GenerateMatchChunkFuncNode(serviceType, eventIdentifierPath, null, true)));
+                members.add(buildFunc(new GenerateMatchChunkFuncNode(serviceType, eventIdentifierPath, null, true,
+                        ChannelRoutes.servedPath(serviceType.address()))));
             }
         } else {
             GenerateMatchRemoteFuncNode matchRemoteFuncGen =
@@ -264,13 +263,8 @@ public class GenerateDispatcherServiceNode implements Generator {
                         createToken(COLON_TOKEN),
                         createIdentifierToken(NATIVE_HANDLER_TYPE)),
                 createIdentifierToken(DISPATCHER_NATIVE_HANDLER_FIELD),
-                createToken(EQUAL_TOKEN),
-                createImplicitNewExpressionNode(
-                        createToken(NEW_KEYWORD),
-                        createParenthesizedArgList(
-                                createToken(OPEN_PAREN_TOKEN),
-                                createSeparatedNodeList(),
-                                createToken(CLOSE_PAREN_TOKEN))),
+                null,
+                null,
                 createToken(SEMICOLON_TOKEN));
     }
 
@@ -299,18 +293,20 @@ public class GenerateDispatcherServiceNode implements Generator {
     }
 
     private FunctionDefinitionNode buildInitFunction() {
-        List<String> fieldNames = getConfigFieldNames();
+        List<String> fieldNames = webhookAuthConfig.isPresent() ? getConfigFieldNames() : List.of();
 
         List<Node> params = new ArrayList<>();
-        for (int i = 0; i < fieldNames.size(); i++) {
-            if (i > 0) {
-                params.add(createToken(COMMA_TOKEN));
-            }
+        for (String fieldName : fieldNames) {
             params.add(createRequiredParameterNode(
                     createEmptyNodeList(),
-                    buildConfigFieldType(fieldNames.get(i)),
-                    createIdentifierToken(fieldNames.get(i))));
+                    buildConfigFieldType(fieldName),
+                    createIdentifierToken(fieldName)));
+            params.add(createToken(COMMA_TOKEN));
         }
+        params.add(createRequiredParameterNode(
+                createEmptyNodeList(),
+                NodeParser.parseTypeDescriptor(ObservabilityCode.CONFIG_TYPE),
+                createIdentifierToken(OBSERVABILITY_PARAM)));
 
         FunctionSignatureNode signature = createFunctionSignatureNode(
                 createToken(OPEN_PAREN_TOKEN),
@@ -323,6 +319,8 @@ public class GenerateDispatcherServiceNode implements Generator {
             assignStatements.add(NodeParser.parseStatement(
                     "self." + fieldName + " = " + fieldName + ";"));
         }
+        assignStatements.add(NodeParser.parseStatement(String.format("self.%s = new (%s);",
+                DISPATCHER_NATIVE_HANDLER_FIELD, OBSERVABILITY_PARAM)));
 
         FunctionBodyBlockNode body = createFunctionBodyBlockNode(
                 createToken(OPEN_BRACE_TOKEN), null,

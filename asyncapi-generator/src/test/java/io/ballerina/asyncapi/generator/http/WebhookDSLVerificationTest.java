@@ -207,7 +207,7 @@ public class WebhookDSLVerificationTest {
         Path outputDir = generateOutputDir("form_bodies.yaml");
 
         String dispatcher = Files.readString(outputDir.resolve("dispatcher_service.bal"));
-        Assert.assertTrue(dispatcher.contains("map<string> formParams = check request.getFormParams();"), dispatcher);
+        Assert.assertTrue(dispatcher.contains("map<string>|error formParams = request.getFormParams();"), dispatcher);
         Assert.assertFalse(dispatcher.contains("getJsonPayload"), "A form body is not JSON: " + dispatcher);
         Assert.assertTrue(dispatcher.contains("int|error converted = int:fromString(formParams.get(\"NumMedia\"));"),
                 "An integer field is converted from its string: " + dispatcher);
@@ -255,8 +255,8 @@ public class WebhookDSLVerificationTest {
         Assert.assertFalse(dispatcher.contains("resource function post .("), "No catch-all resource: " + dispatcher);
         Assert.assertFalse(dispatcher.contains("function matchRemoteFunc("),
                 "Each resource dispatches to its own service only: " + dispatcher);
-        Assert.assertTrue(dispatcher.contains("string eventType = (check payload.CallStatus).toString();"), dispatcher);
-        Assert.assertTrue(dispatcher.contains("string eventType = (check payload.MessageStatus).toString();"),
+        Assert.assertTrue(dispatcher.contains("json|error eventTypeField = payload.CallStatus;"), dispatcher);
+        Assert.assertTrue(dispatcher.contains("json|error eventTypeField = payload.MessageStatus;"),
                 dispatcher);
         Assert.assertTrue(dispatcher.contains("request.getHeader(\"X-Event-Type\")"),
                 "A channel without its own identifier uses the document's: " + dispatcher);
@@ -547,7 +547,7 @@ public class WebhookDSLVerificationTest {
     String specName = specFile.replace(".yaml", "").replace(".yml", "");
     Path tempOutputDir = Paths.get("build", "generated-test-output", "webhook-dsl", specName).toAbsolutePath();
     Files.createDirectories(tempOutputDir);
-    HttpCodeGenerator generator = new HttpCodeGenerator(spec);
+    HttpCodeGenerator generator = new HttpCodeGenerator(spec).withPackageName("test.trigger");
     generator.generate(tempOutputDir);
     return tempOutputDir;
     }
@@ -814,7 +814,7 @@ public class WebhookDSLVerificationTest {
         AsyncApiSpec spec = AsyncApiParser.parseFromJsonString(jsonContent);
 
         Path tempOutputDir = Files.createTempDirectory("asyncapi-gen-test");
-        HttpCodeGenerator generator = new HttpCodeGenerator(spec);
+        HttpCodeGenerator generator = new HttpCodeGenerator(spec).withPackageName("test.trigger");
         generator.generate(tempOutputDir);
         return tempOutputDir;
     }

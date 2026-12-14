@@ -22,6 +22,7 @@ import io.ballerina.asyncapi.generator.http.generator.ServiceTypesGenerator;
 import io.ballerina.asyncapi.generator.http.model.ConnectionAuthConfig;
 import io.ballerina.asyncapi.generator.http.model.HttpServiceType;
 import io.ballerina.asyncapi.generator.http.model.WebhookAuthConfig;
+import io.ballerina.asyncapi.generator.http.utils.ObservabilityCode;
 import io.ballerina.compiler.syntax.tree.AnnotationNode;
 import io.ballerina.compiler.syntax.tree.BasicLiteralNode;
 import io.ballerina.compiler.syntax.tree.ClassDefinitionNode;
@@ -101,6 +102,8 @@ public class GenerateListenerClassNode implements Generator {
     private static final String LISTENER_ATTACHMENTS_FIELD = "attachments";
     private static final String LISTENER_GET_SERVICE_TYPE_FUNC = "getServiceTypeStr";
     private static final String LISTENER_PATH_KEY_FUNC = "pathKey";
+    private static final String LISTENER_HOST_FIELD = "observedHost";
+    private static final String LISTENER_PORT_FIELD = "observedPort";
     // 25 MB: GitHub's webhook payload limit, so only oversized requests are refused.
     private static final int MAX_ENTITY_BODY_SIZE = 25 * 1024 * 1024;
 
@@ -141,6 +144,9 @@ public class GenerateListenerClassNode implements Generator {
                 LISTENER_DISPATCHERS_FIELD, "{}"));
         members.add(buildPrivateField("[string, " + ServiceTypesGenerator.GENERIC_SERVICE_TYPE + "][]",
                 LISTENER_ATTACHMENTS_FIELD, "[]"));
+        // The bind address and port label the events the dispatchers report
+        members.add(buildPrivateField("string?", LISTENER_HOST_FIELD, "()"));
+        members.add(buildPrivateField("int?", LISTENER_PORT_FIELD, "()"));
         members.add(buildInitFunc());
         members.add(buildAttachFunc());
         members.add(buildDetachFunc());
@@ -274,6 +280,14 @@ public class GenerateListenerClassNode implements Generator {
                 MAX_ENTITY_BODY_SIZE)));
         statements.add(NodeParser.parseStatement(String.format(
                 "self.%s = listenerConfig;", LISTENER_CONFIG_FIELD)));
+        statements.add(NodeParser.parseStatement(String.format(
+                "string|error host = trap self.%s.getConfig().host;", LISTENER_HTTP_LISTENER_FIELD)));
+        statements.add(NodeParser.parseStatement(String.format(
+                "self.%s = host is string ? host : ();", LISTENER_HOST_FIELD)));
+        statements.add(NodeParser.parseStatement(String.format(
+                "int|error port = trap self.%s.getPort();", LISTENER_HTTP_LISTENER_FIELD)));
+        statements.add(NodeParser.parseStatement(String.format(
+                "self.%s = port is int ? port : ();", LISTENER_PORT_FIELD)));
 
         return createFunctionDefinitionNode(
                 OBJECT_METHOD_DEFINITION, null,
@@ -488,15 +502,15 @@ public class GenerateListenerClassNode implements Generator {
     }
 
     private String buildDispatcherConstructorArgs() {
-        if (webhookAuthConfig.isEmpty()) {
-            return "";
+        List<String> args = new ArrayList<>();
+        if (webhookAuthConfig.isPresent()) {
+            args.add(GenerateListenerConfigNode.WEBHOOK_SECRET_FIELD);
+            args.addAll(webhookAuthConfig.get().configFields());
+            args.replaceAll(fieldName -> "self." + LISTENER_CONFIG_FIELD + "." + fieldName);
         }
-        List<String> configFieldNames = new ArrayList<>();
-        configFieldNames.add(GenerateListenerConfigNode.WEBHOOK_SECRET_FIELD);
-        configFieldNames.addAll(webhookAuthConfig.get().configFields());
-        return configFieldNames.stream()
-                .map(fieldName -> "self." + LISTENER_CONFIG_FIELD + "." + fieldName)
-                .collect(Collectors.joining(", "));
+        args.add(ObservabilityCode.configExpression("self." + LISTENER_HOST_FIELD, "self." + LISTENER_PORT_FIELD,
+                "path"));
+        return String.join(", ", args);
     }
 
     private FunctionDefinitionNode buildPathKeyFunc() {

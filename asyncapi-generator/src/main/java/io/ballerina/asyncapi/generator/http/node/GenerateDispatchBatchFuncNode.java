@@ -48,8 +48,10 @@ public class GenerateDispatchBatchFuncNode implements Generator {
 
         if (EventIdentifierExtractor.X_BALLERINA_EVENT_TYPE_BODY.equals(type)) {
             loopBody.append(String.format("json|error eventTypeField = event.%s;", identifierConfig.path()));
-            loopBody.append(" if eventTypeField is error {"
-                    + " log:printError(\"DISPATCH_FAILED\", eventTypeField); continue; }");
+            loopBody.append(" if eventTypeField is error { ")
+                    .append(GeneratePostResourceFunctionNode.eventSkipped(
+                            GeneratePostResourceFunctionNode.ROOT_CHANNEL, "\"\"", "validation_failed"))
+                    .append(" log:printError(\"DISPATCH_FAILED\", eventTypeField); continue; }");
             loopBody.append(" string elementEventType = eventTypeField.toString();");
         } else if (EventIdentifierExtractor.X_BALLERINA_EVENT_TYPE_COMPOSITE.equals(type)) {
             loopBody.append(String.format("json|error actionField = event.%s;", identifierConfig.path()));
@@ -71,7 +73,8 @@ public class GenerateDispatchBatchFuncNode implements Generator {
         }
         String identifierVar = EventIdentifierExtractor.X_BALLERINA_EVENT_TYPE_COMPOSITE.equals(type)
                 ? "eventIdentifier" : "elementEventType";
-        loopBody.append(" ").append(GeneratePostResourceFunctionNode.unhandledAwareLog(identifierVar));
+        loopBody.append(" ").append(GeneratePostResourceFunctionNode.unhandledAwareLog(identifierVar,
+                GeneratePostResourceFunctionNode.ROOT_CHANNEL));
 
         String functionText = String.format(
                 "isolated function %s(json[] eventsArray, string eventType) returns error? {"

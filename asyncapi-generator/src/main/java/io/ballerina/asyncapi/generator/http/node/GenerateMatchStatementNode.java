@@ -21,6 +21,7 @@ import io.ballerina.asyncapi.generator.GeneratorException;
 import io.ballerina.asyncapi.generator.http.model.HttpRemoteFunction;
 import io.ballerina.asyncapi.generator.http.model.HttpServiceType;
 import io.ballerina.asyncapi.generator.http.utils.CodegenUtils;
+import io.ballerina.asyncapi.generator.http.utils.ObservabilityCode;
 import io.ballerina.compiler.syntax.tree.BlockStatementNode;
 import io.ballerina.compiler.syntax.tree.CheckExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionArgumentNode;
@@ -68,6 +69,7 @@ public class GenerateMatchStatementNode implements Generator {
     private final List<HttpServiceType> serviceTypes;
     private final String eventIdentifierPath;
     private final String eventTypePath;
+    private final String channel;
 
     /**
      * Creates a generator for the match statement(s).
@@ -79,12 +81,14 @@ public class GenerateMatchStatementNode implements Generator {
      *                            no enumerable set of values, or {@code null} if the identifier
      *                            type never distinguishes the two (in which case every remote
      *                            function is matched against {@code eventIdentifierPath})
+     * @param channel             the served channel path the events are reported under
      */
     public GenerateMatchStatementNode(List<HttpServiceType> serviceTypes, String eventIdentifierPath,
-            String eventTypePath) {
+            String eventTypePath, String channel) {
         this.serviceTypes = serviceTypes;
         this.eventIdentifierPath = eventIdentifierPath;
         this.eventTypePath = eventTypePath;
+        this.channel = channel;
     }
 
     @Override
@@ -145,7 +149,10 @@ public class GenerateMatchStatementNode implements Generator {
                         createIdentifierToken(String.format("\"%s\"", resolvedServiceTypeName)))),
                 createToken(SyntaxKind.COMMA_TOKEN),
                 createPositionalArgumentNode(createSimpleNameReferenceNode(
-                        createIdentifierToken(String.format("\"%s\"", funcName)))));
+                        createIdentifierToken(String.format("\"%s\"", funcName)))),
+                createToken(SyntaxKind.COMMA_TOKEN),
+                createPositionalArgumentNode(createSimpleNameReferenceNode(
+                        createIdentifierToken(ObservabilityCode.literal(channel)))));
 
         MethodCallExpressionNode methodCall = createMethodCallExpressionNode(
                 createSimpleNameReferenceNode(createIdentifierToken("self")),

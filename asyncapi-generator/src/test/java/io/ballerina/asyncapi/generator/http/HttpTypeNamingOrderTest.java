@@ -155,7 +155,8 @@ public class HttpTypeNamingOrderTest {
         Path specFile = dir.resolve(name + ".yaml");
         Files.writeString(specFile, yaml);
         Path out = Files.createDirectory(dir.resolve(name + "-out"));
-        CodeGenOrchestrator.specToCode(Protocol.HTTP, specFile, out, new SpecToCodeOptions.Builder().build());
+        CodeGenOrchestrator.specToCode(Protocol.HTTP, specFile, out,
+                new SpecToCodeOptions.Builder().withPackageName("test.trigger").build());
         return Files.readString(out.resolve("types.bal"));
     }
 

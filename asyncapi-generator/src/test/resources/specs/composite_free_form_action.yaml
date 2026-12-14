@@ -1,0 +1,56 @@
+asyncapi: 3.0.0
+x-ballerina-event-identifier:
+  type: "composite"
+  name: "X-GitHub-Event"
+  path: "action"
+x-ballerina-auth:
+  header: "X-Hub-Signature-256"
+  signature:
+    algorithm: "sha256"
+    encoding: "hex"
+    headerFormat: "sha256=$signature"
+    input: "$body"
+x-ballerina-observability:
+  module: github.trigger
+info:
+  title: Composite Free-Form Action Test
+  version: 1.0.0
+channels:
+  events:
+    address: events
+    messages:
+      pullRequestOpened:
+        x-ballerina-event-type: "pull_request_opened"
+        x-ballerina-observability: {eventType: create}
+        payload:
+          type: object
+          properties:
+            action:
+              type: string
+              enum: ["opened"]
+      repositoryDispatchCustom:
+        x-ballerina-event-type: "repository_dispatch_custom"
+        x-ballerina-observability: {eventType: update}
+        payload:
+          type: object
+          properties:
+            action:
+              type: string
+              enum: ["custom"]
+      repositoryDispatch:
+        x-ballerina-event-type: "repository_dispatch"
+        x-ballerina-observability: {eventType: message, confirmed: delivered}
+        payload:
+          type: object
+          properties:
+            action:
+              type: string
+operations:
+  receiveEvents:
+    action: receive
+    channel:
+      $ref: "#/channels/events"
+    messages:
+      - $ref: "#/channels/events/messages/pullRequestOpened"
+      - $ref: "#/channels/events/messages/repositoryDispatchCustom"
+      - $ref: "#/channels/events/messages/repositoryDispatch"

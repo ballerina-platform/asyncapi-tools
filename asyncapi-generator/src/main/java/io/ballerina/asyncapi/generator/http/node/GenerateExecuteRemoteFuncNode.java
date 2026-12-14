@@ -60,6 +60,7 @@ public class GenerateExecuteRemoteFuncNode implements Generator {
     private static final String EXECUTE_REMOTE_FUNC_PARAM_EVENT_NAME = "eventName";
     private static final String EXECUTE_REMOTE_FUNC_PARAM_SERVICE_TYPE = "serviceTypeStr";
     private static final String EXECUTE_REMOTE_FUNC_PARAM_EVENT_FUNC = "eventFunction";
+    private static final String EXECUTE_REMOTE_FUNC_PARAM_CHANNEL = "channel";
     private static final String EXECUTE_REMOTE_FUNC_LOCAL_SERVICE = "genericService";
     private static final String EXECUTE_REMOTE_FUNC_SERVICE_OBJECT = "serviceObj";
 
@@ -92,7 +93,12 @@ public class GenerateExecuteRemoteFuncNode implements Generator {
                         createRequiredParameterNode(
                                 createEmptyNodeList(),
                                 createBuiltinSimpleNameReferenceNode(null, createIdentifierToken("string")),
-                                createIdentifierToken(EXECUTE_REMOTE_FUNC_PARAM_EVENT_FUNC))),
+                                createIdentifierToken(EXECUTE_REMOTE_FUNC_PARAM_EVENT_FUNC)),
+                        createToken(COMMA_TOKEN),
+                        createRequiredParameterNode(
+                                createEmptyNodeList(),
+                                createBuiltinSimpleNameReferenceNode(null, createIdentifierToken("string")),
+                                createIdentifierToken(EXECUTE_REMOTE_FUNC_PARAM_CHANNEL))),
                 createToken(CLOSE_PAREN_TOKEN),
                 buildErrorReturnType());
 
@@ -106,9 +112,9 @@ public class GenerateExecuteRemoteFuncNode implements Generator {
         // Converted once: a second union check against service object {} fails on Linux with --graalvm
         statements.add(NodeParser.parseStatement(String.format(
                 "if %1$s is %2$s { service object {} %3$s = %1$s;"
-                        + " any boundEvent = check self.%4$s.bindEventPayload(%3$s, %5$s, %6$s);"
-                        + " check self.%4$s.invokeRemoteFunction(boundEvent, %7$s, %5$s, %3$s); }"
-                        + " else { log:printDebug(\"SERVICE_NOT_ATTACHED\", serviceType = %8$s, eventName = %7$s); }",
+                        + " check self.%4$s.handleEvent(%9$s, %7$s, %3$s, %5$s, %6$s); }"
+                        + " else { self.%4$s.eventSkipped(%9$s, %7$s, \"no_handler_matched\");"
+                        + " log:printDebug(\"SERVICE_NOT_ATTACHED\", serviceType = %8$s, eventName = %7$s); }",
                 EXECUTE_REMOTE_FUNC_LOCAL_SERVICE,
                 ServiceTypesGenerator.GENERIC_SERVICE_TYPE,
                 EXECUTE_REMOTE_FUNC_SERVICE_OBJECT,
@@ -116,7 +122,8 @@ public class GenerateExecuteRemoteFuncNode implements Generator {
                 EXECUTE_REMOTE_FUNC_PARAM_EVENT_FUNC,
                 EXECUTE_REMOTE_FUNC_PARAM_EVENT,
                 EXECUTE_REMOTE_FUNC_PARAM_EVENT_NAME,
-                EXECUTE_REMOTE_FUNC_PARAM_SERVICE_TYPE)));
+                EXECUTE_REMOTE_FUNC_PARAM_SERVICE_TYPE,
+                EXECUTE_REMOTE_FUNC_PARAM_CHANNEL)));
 
         FunctionBodyBlockNode body = createFunctionBodyBlockNode(
                 createToken(OPEN_BRACE_TOKEN), null, createNodeList(statements),

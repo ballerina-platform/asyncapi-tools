@@ -42,7 +42,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("github-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String serviceTypes = readFile(outDir, "service_types.bal");
             String types = readFile(outDir, "types.bal");
@@ -89,7 +89,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("stripe-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String serviceTypes = readFile(outDir, "service_types.bal");
             String dispatcher = readFile(outDir, "dispatcher_service.bal");
@@ -125,7 +125,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("sendgrid-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String serviceTypes = readFile(outDir, "service_types.bal");
             String types = readFile(outDir, "types.bal");
@@ -154,7 +154,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path spec = specPath("sendgrid_minimal.json");
         AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
         try {
-            new HttpCodeGenerator(asyncApiSpec).generate(null);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(null);
         } finally {
             List<String> generatedFiles = List.of(
                     "types.bal", "service_types.bal", "listener.bal", "dispatcher_service.bal");
@@ -170,7 +170,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("oauth2-authcode-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String types = readFile(outDir, "types.bal");
             Assert.assertTrue(
@@ -192,7 +192,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("oauth2-clientcreds-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String types = readFile(outDir, "types.bal");
             Assert.assertTrue(
@@ -213,7 +213,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("userpassword-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String types = readFile(outDir, "types.bal");
             Assert.assertFalse(types.contains("refreshUrl") || types.contains("tokenUrl"),
@@ -233,7 +233,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("httpapikey-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String types = readFile(outDir, "types.bal");
             Assert.assertTrue(types.contains("apiKeyValue"), "ListenerConfig should declare an apiKeyValue field");
@@ -251,7 +251,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("x509-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String types = readFile(outDir, "types.bal");
             Assert.assertTrue(types.contains("crypto:TrustStore|string cert"),
@@ -275,7 +275,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("no-x509-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String types = readFile(outDir, "types.bal");
             Assert.assertFalse(types.contains("import ballerina/crypto;"),
@@ -294,7 +294,7 @@ public class HttpCodeGeneratorIntegrationTest {
         Path outDir = Files.createTempDirectory("no-connection-auth-gen");
         try {
             AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
 
             String types = readFile(outDir, "types.bal");
             Assert.assertFalse(types.contains("clientId"), "No OAuth2 fields should be generated");
@@ -316,7 +316,7 @@ public class HttpCodeGeneratorIntegrationTest {
         AsyncApiSpec asyncApiSpec = AsyncApiParser.parseFromJsonString(Files.readString(spec));
         Path outDir = Files.createTempDirectory("missing-id-gen");
         try {
-            new HttpCodeGenerator(asyncApiSpec).generate(outDir);
+            new HttpCodeGenerator(asyncApiSpec).withPackageName("test.trigger").generate(outDir);
             Assert.fail("Expected GeneratorException due to missing x-ballerina-event-identifier");
         } catch (GeneratorException e) {
             Assert.assertTrue(e.getMessage().contains("x-ballerina-event-identifier"),

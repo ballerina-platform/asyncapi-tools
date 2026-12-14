@@ -55,6 +55,7 @@ public final class HttpProtocolHandler implements ProtocolHandler {
                            Path outputPath,
                            SpecToCodeOptions options)
             throws GeneratorException {
-        new HttpCodeGenerator(spec, options.isIncludeTestFiles()).generate(outputPath);
+        new HttpCodeGenerator(spec, options.isIncludeTestFiles()).withPackageName(options.getPackageName())
+                .generate(outputPath);
     }
 }

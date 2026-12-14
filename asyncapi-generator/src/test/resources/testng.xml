@@ -18,6 +18,8 @@
             <class name="io.ballerina.asyncapi.generator.http.HttpTypeNamingOrderTest"/>
             <class name="io.ballerina.asyncapi.generator.http.extractor.EventIdentifierExtractorTest"/>
             <class name="io.ballerina.asyncapi.generator.http.extractor.HandshakeExtractorTest"/>
+            <class name="io.ballerina.asyncapi.generator.http.extractor.ObservabilityExtractorTest"/>
+            <class name="io.ballerina.asyncapi.generator.http.ObservabilityGenerationTest"/>
             <class name="io.ballerina.asyncapi.generator.http.extractor.ServiceTypeExtractorTest"/>
             <class name="io.ballerina.asyncapi.generator.http.extractor.ConnectionAuthExtractorTest"/>
             <class name="io.ballerina.asyncapi.generator.http.extractor.SchemaExtractorTest"/>

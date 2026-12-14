@@ -24,6 +24,7 @@ import io.ballerina.asyncapi.generator.http.extractor.ConnectionAuthExtractor;
 import io.ballerina.asyncapi.generator.http.extractor.DispatchTestCaseExtractor;
 import io.ballerina.asyncapi.generator.http.extractor.EventIdentifierExtractor;
 import io.ballerina.asyncapi.generator.http.extractor.HandshakeExtractor;
+import io.ballerina.asyncapi.generator.http.extractor.ObservabilityExtractor;
 import io.ballerina.asyncapi.generator.http.extractor.SchemaExtractor;
 import io.ballerina.asyncapi.generator.http.extractor.ServiceTypeExtractor;
 import io.ballerina.asyncapi.generator.http.extractor.WebhookAuthExtractor;
@@ -37,6 +38,7 @@ import io.ballerina.asyncapi.generator.http.model.DispatchTestCase;
 import io.ballerina.asyncapi.generator.http.model.EventIdentifierConfig;
 import io.ballerina.asyncapi.generator.http.model.HandshakeConfig;
 import io.ballerina.asyncapi.generator.http.model.HttpServiceType;
+import io.ballerina.asyncapi.generator.http.model.ObservabilityConfig;
 import io.ballerina.asyncapi.generator.http.model.WebhookAuthConfig;
 import io.ballerina.asyncapi.generator.http.utils.ChannelRoutes;
 import io.ballerina.asyncapi.generator.http.utils.FormBodies;
@@ -84,6 +86,7 @@ public class HttpCodeGenerator {
 
     private final AsyncApiSpec asyncApiSpec;
     private final boolean includeTests;
+    private String packageName;
 
     /**
      * Creates a generator that also writes {@code tests/dispatch_test.bal} when the spec has
@@ -105,6 +108,19 @@ public class HttpCodeGenerator {
     public HttpCodeGenerator(AsyncApiSpec asyncApiSpec, boolean includeTests) {
         this.asyncApiSpec = asyncApiSpec;
         this.includeTests = includeTests;
+    }
+
+    /**
+     * Sets the trigger's package name, the {@code module} tag of its events when the definition's
+     * {@code x-ballerina-observability} gives none. Without it, the name is read from a {@code Ballerina.toml} in the
+     * output directory.
+     *
+     * @param packageName the package name, or {@code null}
+     * @return this generator
+     */
+    public HttpCodeGenerator withPackageName(String packageName) {
+        this.packageName = packageName;
+        return this;
     }
 
     /**
@@ -155,6 +171,9 @@ public class HttpCodeGenerator {
         Map<String, String> formFieldConversions =
                 serviceTypeExtractor.isFormEncoded() ? serviceTypeExtractor.getFormFieldConversions() : null;
         Optional<ConnectionAuthConfig> connectionAuthConfig = new ConnectionAuthExtractor(asyncApiSpec).extract();
+        ObservabilityConfig observability = new ObservabilityExtractor(asyncApiSpec).extract(
+                ChannelRoutes.isPerChannel(serviceTypes),
+                packageName != null ? packageName : ObservabilityExtractor.packageName(outputPath));
 
         // Generate Ballerina source content
         String dataTypesContent = new DataTypesGenerator(schemas, webhookAuthConfig, connectionAuthConfig)
@@ -167,6 +186,7 @@ public class HttpCodeGenerator {
                 new DispatcherGenerator(serviceTypes, identifierConfig, webhookAuthConfig,
                         serviceTypeExtractor.isBatched())
                 .withFormBodies(formFieldConversions)
+                .withObservability(observability)
                 .generate();
 
         // Write generated files to the output directory

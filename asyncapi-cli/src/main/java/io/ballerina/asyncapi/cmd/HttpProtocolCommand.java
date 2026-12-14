@@ -47,6 +47,7 @@ final class HttpProtocolCommand implements ProtocolCommand {
                 .withLicenseHeader("")
                 .withIncludeTestFiles(opts.isWithTests())
                 .withWarnings(ctx::printSpecWarning)
+                .withPackageName(packageName(outputPath))
                 .build();
         try (OutputStage stage = WsProtocolCommand.openStage(outputPath, opts, ctx)) {
             CodeGenOrchestrator.specToCode(Protocol.HTTP, inputPath, stage.stagingDir(), options);
@@ -60,6 +61,23 @@ final class HttpProtocolCommand implements ProtocolCommand {
                 TriggerCompilerPlugin.stageOldToolEntryRemoval(outputPath, stage);
             }
             stage.commit();
+        }
+    }
+
+    // The package the code goes into: the nearest directory at or above the output directory that holds a
+    // Ballerina.toml (the output is the package root, or a directory under its modules directory)
+    static String packageName(Path outputPath) {
+        Path root = outputPath.toAbsolutePath().normalize();
+        while (root != null && !Files.isRegularFile(root.resolve(TriggerCompilerPlugin.BALLERINA_TOML))) {
+            root = root.getParent();
+        }
+        if (root == null) {
+            return null;
+        }
+        try {
+            return AsyncApiProjectUtils.readPackageName(root);
+        } catch (AsyncApiCmdToolException e) {
+            return null;
         }
     }
 }
