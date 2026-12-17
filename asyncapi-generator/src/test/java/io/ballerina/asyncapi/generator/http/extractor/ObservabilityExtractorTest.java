@@ -188,6 +188,14 @@ public class ObservabilityExtractorTest {
                     """);
             Assert.assertEquals(ObservabilityExtractor.packageName(dir), "twilio.trigger");
             Assert.assertNull(ObservabilityExtractor.packageName(null));
+
+            // A TOML literal string, in single quotes, names the package too
+            Files.writeString(dir.resolve("Ballerina.toml"), """
+                    [package]
+                    org = 'ballerinax'
+                    name = 'stripe.trigger' # the package
+                    """);
+            Assert.assertEquals(ObservabilityExtractor.packageName(dir), "stripe.trigger");
         } finally {
             Files.deleteIfExists(dir.resolve("Ballerina.toml"));
             Files.deleteIfExists(dir);

@@ -65,7 +65,9 @@ public type ObservabilityConfig record {|
     map<ChannelObservability> channels = {};
 |};
 
-// The body size, read only while metrics or tracing is on; a chunked body is read in full to measure it.
+// The body size, taken only while metrics or tracing is on: the Content-Length. No size is recorded for a request
+// without one, such as a chunked HTTP/1.1 body, or an HTTP/2 request without the header, because measuring it would
+// mean reading the body.
 isolated function observedBodySize(http:Request request) returns int? {
     int?|error size = trap bodySize(request);
     return size is int ? size : ();
@@ -79,8 +81,7 @@ isolated function bodySize(http:Request request) returns int? {
             return length;
         }
     }
-    byte[]|error body = request.getBinaryPayload();
-    return body is byte[] ? body.length() : ();
+    return ();
 }
 
 isolated function initObservability(NativeHandler handler, ObservabilityConfig? config) = @java:Method {

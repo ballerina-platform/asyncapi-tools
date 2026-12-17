@@ -11,7 +11,8 @@ All notable changes to this module are documented in this file. The format is ba
   `ObservabilityConfig`, and `handleEvent`, `requestReceived`, `requestRejected`, `requestAcknowledged` and
   `eventSkipped` record the `event_total`, `event_bytes_transferred_total`, `event_databinding_duration_seconds` and
   `event_inprogress` metrics and tag the remote function's span.
-- A dependency on `ballerina/http`, to read the request body size.
+- A dependency on `ballerina/http`, to read the request's `Content-Length`. A request without one records no inbound
+  bytes or `event.size`.
 
 ### Changed
 

@@ -166,7 +166,11 @@ test {
 // `bal build`. Not part of `build`; run it with
 //   ./gradlew :asyncapi-generator:compileGeneratedSamples [-PbalOffline] [-PbalCommand=<path to bal>]
 // It uses the distribution this build unpacks unless -PbalCommand is given, and is skipped when there is no bal.
-def balCommand = project.hasProperty('balCommand') ? project.property('balCommand').toString()
+// A relative -PbalCommand is resolved once against the directory Gradle was started from, so the same absolute
+// path is checked, run in native.handler and passed to the tests, which run in other directories.
+def balCommand = project.hasProperty('balCommand')
+        ? gradle.startParameter.currentDir.toPath().resolve(project.property('balCommand').toString())
+                .toAbsolutePath().normalize().toString()
         : "${ballerinaDist}/bin/${Os.isFamily(Os.FAMILY_WINDOWS) ? 'bal.bat' : 'bal'}"
 def balOffline = project.hasProperty('balOffline')
 def nativeHandlerDir = rootProject.file('native.handler')

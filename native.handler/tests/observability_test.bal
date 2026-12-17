@@ -23,8 +23,11 @@ import ballerina/test;
 const string TEMPLATE = "/hooks/orders";
 
 final http:Client dispatcherClient = check new (string `http://localhost:${DISPATCHER_PORT}/hooks`);
+// HTTP/1.1 clients: one that always sends a chunked body, and one that always sends a Content-Length
 final http:Client chunkedClient = check new (string `http://localhost:${DISPATCHER_PORT}/hooks`,
-    http1Settings = {chunking: http:CHUNKING_ALWAYS});
+    httpVersion = http:HTTP_1_1, http1Settings = {chunking: http:CHUNKING_ALWAYS});
+final http:Client contentLengthClient = check new (string `http://localhost:${DISPATCHER_PORT}/hooks`,
+    httpVersion = http:HTTP_1_1, http1Settings = {chunking: http:CHUNKING_NEVER});
 
 // The tag keys each metric may carry, from the event-integration observability design
 final readonly & map<string[]> ALLOWED_TAG_KEYS = {
@@ -113,6 +116,16 @@ function waitForInflight() {
     }
 }
 
+// Dispatch runs after the response is sent, so wait until a handler has set the order identifier.
+function waitForLastOrderId() {
+    foreach int i in 0 ..< 50 {
+        if lastOrderId != "" {
+            return;
+        }
+        runtime:sleep(0.1);
+    }
+}
+
 @test:Config {}
 function testAcceptedEvent() returns error? {
     map<string> received = eventTotalTags("received", "success", "none", "onOrder", "create");
@@ -122,7 +135,9 @@ function testAcceptedEvent() returns error? {
     int bytesBefore = metricValue("event_bytes_transferred_total", {"destination.template": TEMPLATE,
         "direction": "inbound"});
 
-    test:assertEquals(check post({'type: "order.created", id: "o-1", amount: 5}), 200);
+    // Sent with a Content-Length, so the inbound bytes are recorded
+    http:Response response = check contentLengthClient->post("/orders", {'type: "order.created", id: "o-1", amount: 5});
+    test:assertEquals(response.statusCode, 200);
     waitForInflight();
 
     assertCountDelta(received, receivedBefore, 1);
@@ -248,16 +263,90 @@ function testConfirmedOutcome() returns error? {
 }
 
 @test:Config {}
-function testBytesCountedWithoutContentLength() returns error? {
+function testContentLengthIsTheSize() returns error? {
     map<string> tags = {"destination.template": TEMPLATE, "direction": "inbound"};
     int before = metricValue("event_bytes_transferred_total", tags);
 
+    byte[] body = "{\"type\":\"order.created\",\"id\":\"n-1\",\"amount\":7}".toBytes();
+    http:Request request = new;
+    request.setBinaryPayload(body, "application/json");
+    http:Response response = check contentLengthClient->post("/orders", request);
+    test:assertEquals(response.statusCode, 200);
+    waitForInflight();
+    runtime:sleep(0.5);
+
+    test:assertEquals(metricValue("event_bytes_transferred_total", tags) - before, body.length());
+    mockextension:Span? span = findSpan(requestSpan["spanId"] ?: "");
+    if span is () {
+        test:assertFail("request span not found");
+    }
+    test:assertEquals(span.tags["event.size"], body.length().toString());
+}
+
+@test:Config {}
+function testChunkedBodyRecordsNoSize() returns error? {
+    map<string> tags = {"destination.template": TEMPLATE, "direction": "inbound"};
+    map<string> received = eventTotalTags("received", "success", "none", "onOrder", "create");
+    map<string> settled = eventTotalTags("settled", "accepted", "none", "none", "create");
+    int receivedBefore = eventCount(received);
+    int settledBefore = eventCount(settled);
+    int before = metricValue("event_bytes_transferred_total", tags);
+    lastOrderId = "";
+
+    // Without a Content-Length the size is not known without reading the body, so none is recorded
     string body = "{\"type\":\"order.created\",\"id\":\"c-1\",\"amount\":7}";
     http:Response response = check chunkedClient->post("/orders", body, {"Content-Type": "application/json"});
     test:assertEquals(response.statusCode, 200);
     waitForInflight();
+    runtime:sleep(0.5);
 
-    test:assertEquals(metricValue("event_bytes_transferred_total", tags) - before, body.length());
+    // The body is delivered to the handler and the other metrics are still recorded
+    test:assertEquals(lastOrderId, "c-1");
+    assertCountDelta(received, receivedBefore, 1);
+    assertCountDelta(settled, settledBefore, 1);
+    test:assertEquals(metricValue("event_bytes_transferred_total", tags) - before, 0);
+    mockextension:Span? request = findSpan(requestSpan["spanId"] ?: "");
+    if request is () {
+        test:assertFail("request span not found");
+    }
+    test:assertFalse(request.tags.hasKey("event.size"));
+}
+
+@test:Config {}
+function testChunkedBodyIsDecodedAsWithoutObservation() returns error? {
+    map<string> tags = {"destination.template": TEMPLATE, "direction": "inbound"};
+
+    // {"type":"order.created","id":"caf\u{E9}","amount":7} in ISO-8859-1, where U+00E9 is the single byte 0xE9
+    byte[] body = "{\"type\":\"order.created\",\"id\":\"caf".toBytes();
+    body.push(0xE9);
+    body.push(..."\",\"amount\":7}".toBytes());
+    string contentType = "application/json; charset=ISO-8859-1";
+
+    // The legacy handler records nothing
+    http:Request unobserved = new;
+    unobserved.setBinaryPayload(body, contentType);
+    lastOrderId = "";
+    http:Response response = check chunkedClient->post("/legacy", unobserved);
+    test:assertEquals(response.statusCode, 200);
+    // The legacy route records no inflight count, so wait for the handler to set the identifier
+    waitForLastOrderId();
+    string unobservedId = lastOrderId;
+    // Binding succeeded: the HTTP module decodes this body as UTF-8 whatever the charset, so the last character is
+    // U+FFFD rather than U+00E9, on both routes
+    test:assertTrue(unobservedId.startsWith("caf"), "the legacy route did not bind the event");
+    lastOrderId = "";
+
+    int before = metricValue("event_bytes_transferred_total", tags);
+    http:Request observed = new;
+    observed.setBinaryPayload(body, contentType);
+    response = check chunkedClient->post("/orders", observed);
+    test:assertEquals(response.statusCode, 200);
+    waitForLastOrderId();
+    waitForInflight();
+
+    // Observing a chunked body does not change how the dispatcher reads and binds it, and records no size
+    test:assertEquals(lastOrderId, unobservedId);
+    test:assertEquals(metricValue("event_bytes_transferred_total", tags) - before, 0);
 }
 
 @test:Config {}
@@ -276,7 +365,8 @@ function testInflightReturnsToZero() returns error? {
 @test:Config {
     dependsOn: [testAcceptedEvent, testBindingFailure, testBatchCountsPerEventType, testAckFailure,
         testSignatureInvalid, testUnreadableBodyIsReleased, testNoHandlerMatched, testConfirmedOutcome,
-        testBytesCountedWithoutContentLength, testInflightReturnsToZero]
+        testContentLengthIsTheSize, testChunkedBodyRecordsNoSize, testChunkedBodyIsDecodedAsWithoutObservation,
+        testInflightReturnsToZero]
 }
 function testMetricsCarryOnlyDesignTags() {
     int checked = 0;
@@ -368,7 +458,10 @@ function testSameErrorsAsLegacyApi() returns error? {
     dependsOn: [testLegacyHandlerEmitsNothing]
 }
 function testHandlerSpanIsChildOfRequestSpan() returns error? {
-    test:assertEquals(check post({'type: "order.created", id: "t-1", amount: 1, meta: {created: 1700000000}}), 200);
+    // Sent with a Content-Length, so the request span carries event.size
+    http:Response response = check contentLengthClient->post("/orders",
+        {'type: "order.created", id: "t-1", amount: 1, meta: {created: 1700000000}});
+    test:assertEquals(response.statusCode, 200);
     waitForInflight();
     runtime:sleep(0.5);
 

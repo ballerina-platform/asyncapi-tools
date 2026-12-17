@@ -199,6 +199,25 @@ public class ObservabilityGenerationTest {
     }
 
     @Test
+    public void testObservabilityParameterDoesNotCollideWithAConfigField() throws Exception {
+        Path out = generate("config_named_observability.yaml", "orders.trigger");
+        try {
+            String dispatcher = Files.readString(out.resolve("dispatcher_service.bal"));
+            String listener = Files.readString(out.resolve("listener.bal"));
+            // $config('observability') is a config field and an init parameter; the handler's settings get
+            // another parameter name, so init has no duplicate parameter
+            Assert.assertTrue(dispatcher.contains("string observability, handler:ObservabilityConfig _observability)"),
+                    dispatcher);
+            Assert.assertTrue(dispatcher.contains("self.observability = observability;"), dispatcher);
+            Assert.assertTrue(dispatcher.contains("self.nativeHandler = new (_observability);"), dispatcher);
+            Assert.assertTrue(listener.contains("self.listenerConfig.observability, {module: OBSERVABILITY_MODULE"),
+                    listener);
+        } finally {
+            delete(out);
+        }
+    }
+
+    @Test
     public void testModuleComesFromTheBallerinaTomlOfTheOutputDirectory() throws Exception {
         Path out = Files.createTempDirectory("observability-toml");
         try {

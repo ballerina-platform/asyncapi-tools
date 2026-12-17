@@ -118,6 +118,17 @@ public class EventTagsTest {
     }
 
     @Test
+    public void createdRfc5322IgnoresComments() {
+        Assert.assertEquals(EventTags.createdMillis(fromString("Tue, 14 Nov 2023 22:13:20 +0000 (UTC)"), "rfc5322"),
+                "1700000000000");
+        Assert.assertEquals(EventTags.createdMillis(fromString("Tue, 14 Nov 2023 (a (nested) \\) comment) 22:13:20"
+                + " +0000"), "rfc5322"), "1700000000000");
+        Assert.assertNull(EventTags.createdMillis(fromString("Tue, 14 Nov 2023 22:13:20 +0000 (unclosed"),
+                "rfc5322"));
+        Assert.assertNull(EventTags.createdMillis(fromString("(UTC)"), "rfc5322"));
+    }
+
+    @Test
     public void errorTypeNamesTheError() {
         Assert.assertEquals(EventTags.errorType(null), "none");
         Assert.assertEquals(EventTags.errorType(new IllegalStateException("x")), "IllegalStateException");

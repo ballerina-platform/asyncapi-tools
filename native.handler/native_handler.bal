@@ -21,7 +21,9 @@ public class NativeHandler {
     } external;
 
     # Records a request that arrived: inbound bytes, the runtime tags of the request, and `event.size` on its span.
-    # Call it before the body is read.
+    # The size is the Content-Length header, recorded only when the request has one (not, for example, for a chunked
+    # HTTP/1.1 body, or an HTTP/2 request without the header); as it is a header, this can be called before or after
+    # the body is read.
     #
     # + channel - The served channel path (`""` for the root resource)
     # + request - The request

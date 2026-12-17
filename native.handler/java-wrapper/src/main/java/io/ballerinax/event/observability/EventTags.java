@@ -345,14 +345,42 @@ public final class EventTags {
                 case FORMAT_EPOCH_SECONDS -> millis = epochNumber(value, text).multiply(
                         BigDecimal.valueOf(MILLIS_PER_SECOND)).longValue();
                 case FORMAT_RFC3339 -> millis = OffsetDateTime.parse(text).toInstant().toEpochMilli();
-                case FORMAT_RFC5322 -> millis = ZonedDateTime.parse(text, DateTimeFormatter.RFC_1123_DATE_TIME)
-                        .toInstant().toEpochMilli();
+                case FORMAT_RFC5322 -> millis = ZonedDateTime.parse(withoutComments(text),
+                        DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli();
                 default -> millis = epochNumber(value, text).longValue();
             }
             return Long.toString(millis);
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    // RFC 5322 allows comments, in parentheses and possibly nested, where whitespace may go, such as the
+    // "(UTC)" in "Tue, 14 Nov 2023 22:13:20 +0000 (UTC)"; each becomes a space, as the date-time parser does not
+    // accept them. A backslash quotes the next character of a comment.
+    static String withoutComments(String text) {
+        if (text.indexOf('(') < 0) {
+            return text;
+        }
+        StringBuilder result = new StringBuilder(text.length());
+        int depth = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (depth > 0 && c == '\\') {
+                i++;
+            } else if (c == '(') {
+                depth++;
+            } else if (c == ')' && depth > 0) {
+                depth--;
+                if (depth == 0) {
+                    result.append(' ');
+                }
+            } else if (depth == 0) {
+                result.append(c);
+            }
+        }
+        // An unclosed comment is left in, so the value does not parse
+        return depth > 0 ? text : result.toString().trim().replaceAll("\\s+", " ");
     }
 
     private static BigDecimal epochNumber(Object value, String text) {

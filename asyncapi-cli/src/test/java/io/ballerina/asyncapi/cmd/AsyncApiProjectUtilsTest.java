@@ -55,6 +55,15 @@ public class AsyncApiProjectUtilsTest extends CmdTestBase {
     }
 
     @Test
+    void testReadPackageNameDecodesBothStringForms() throws IOException {
+        // TOML writes a string in double quotes (basic) or single quotes (literal); both name the same package
+        writeBallerinaToml(tmpDir, "[package]\norg = \"testorg\"\nname = 'orders'\nversion = \"0.1.0\"\n");
+        Assert.assertEquals(AsyncApiProjectUtils.readPackageName(tmpDir), "orders");
+        writeBallerinaToml(tmpDir, "[package]\norg = \"testorg\"\nname = \"orders\" # the trigger\n");
+        Assert.assertEquals(AsyncApiProjectUtils.readPackageName(tmpDir), "orders");
+    }
+
+    @Test
     void testReadPackageNameMissingTomlThrows() {
         // tmpDir has no Ballerina.toml — IOException is wrapped in ASYNC_CLI_008
         AsyncApiCmdToolException ex = Assert.expectThrows(

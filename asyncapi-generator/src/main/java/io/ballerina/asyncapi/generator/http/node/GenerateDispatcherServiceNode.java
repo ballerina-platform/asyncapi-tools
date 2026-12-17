@@ -303,10 +303,16 @@ public class GenerateDispatcherServiceNode implements Generator {
                     createIdentifierToken(fieldName)));
             params.add(createToken(COMMA_TOKEN));
         }
+        // The listener passes the arguments by position, so this name only has to differ from the config field
+        // parameters, one of which a $config('observability') in the DSL names observability
+        String observabilityParam = OBSERVABILITY_PARAM;
+        while (fieldNames.contains(observabilityParam)) {
+            observabilityParam = "_" + observabilityParam;
+        }
         params.add(createRequiredParameterNode(
                 createEmptyNodeList(),
                 NodeParser.parseTypeDescriptor(ObservabilityCode.CONFIG_TYPE),
-                createIdentifierToken(OBSERVABILITY_PARAM)));
+                createIdentifierToken(observabilityParam)));
 
         FunctionSignatureNode signature = createFunctionSignatureNode(
                 createToken(OPEN_PAREN_TOKEN),
@@ -320,7 +326,7 @@ public class GenerateDispatcherServiceNode implements Generator {
                     "self." + fieldName + " = " + fieldName + ";"));
         }
         assignStatements.add(NodeParser.parseStatement(String.format("self.%s = new (%s);",
-                DISPATCHER_NATIVE_HANDLER_FIELD, OBSERVABILITY_PARAM)));
+                DISPATCHER_NATIVE_HANDLER_FIELD, observabilityParam)));
 
         FunctionBodyBlockNode body = createFunctionBodyBlockNode(
                 createToken(OPEN_BRACE_TOKEN), null,

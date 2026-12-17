@@ -76,10 +76,13 @@ listener EventListener eventListener = new;
 // Span contexts seen by the last handler call and the last request
 map<string> handlerSpan = {};
 map<string> requestSpan = {};
+// The ID of the last event bound to the remote function
+string lastOrderId = "";
 
 service on eventListener {
     remote function onOrder(OrderEvent event) returns error? {
         handlerSpan = observe:getSpanContext();
+        lastOrderId = event.id;
         if event.id == "fail" {
             return error("handler failed");
         }

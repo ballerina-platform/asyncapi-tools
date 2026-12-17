@@ -62,6 +62,8 @@ public class GeneratedCodeCompilesTest {
                 {"composite_free_form_action_batched.yaml", "github.trigger"},
                 // A header identifier with HubSpot v3 signature verification
                 {"hubspot_v3_verification.yaml", "hubspot.trigger"},
+                // A $config('observability') field beside the handler's observability settings
+                {"config_named_observability.yaml", "orders.trigger"},
                 // Form bodies and per-channel resources
                 {"form_bodies.yaml", "twilio.trigger"},
                 {"channel_identifiers.yaml", "twilio.trigger"},

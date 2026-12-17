@@ -66,7 +66,9 @@ public final class ObservabilityExtractor {
     private static final String DEFAULT_EVENT_TYPE = "notification";
     private static final String DEFAULT_CREATED_FORMAT = "epoch_millis";
     private static final Pattern TABLE_HEADER = Pattern.compile("^\\s*\\[\\s*([^\\]]+?)\\s*]\\s*(#.*)?$");
-    private static final Pattern NAME_ENTRY = Pattern.compile("^\\s*name\\s*=\\s*\"([^\"]+)\"\\s*(#.*)?$");
+    // The name as a TOML string in double quotes (basic) or single quotes (literal)
+    private static final Pattern NAME_ENTRY =
+            Pattern.compile("^\\s*name\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)')\\s*(#.*)?$");
 
     private final AsyncApiSpec asyncApiSpec;
 
@@ -166,7 +168,7 @@ public final class ObservabilityExtractor {
                 }
                 Matcher name = NAME_ENTRY.matcher(line);
                 if (inPackage && name.matches()) {
-                    return name.group(1);
+                    return name.group(1) != null ? name.group(1) : name.group(2);
                 }
             }
         } catch (IOException e) {

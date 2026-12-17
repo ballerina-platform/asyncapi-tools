@@ -35,6 +35,7 @@ import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.compiler.syntax.tree.StatementNode;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -136,36 +137,49 @@ public class GeneratePostResourceFunctionNode implements Generator {
      * for an event whose action field is free-form (matched on the event type alone), unless a composite identifier
      * that is tried first matches; otherwise the composite identifier.
      *
+     * <p>{@code matchRemoteFunc} tries the service types in order and stops at the first clause that matches; within
+     * a service type, its composite identifiers are tried before its bare event types. So the bare event type is
+     * used when some service type matches it and no composite identifier of that or an earlier service type
+     * matched first; a bare event type of an earlier service type is tried before a later composite identifier.
+     *
      * @param identifierExpr the expression of the composite identifier
      * @return the expression
      */
     String compositeAckIdentifier(String identifierExpr) {
-        Set<String> bareTypes = new LinkedHashSet<>();
-        Set<String> precedingComposites = new LinkedHashSet<>();
+        List<String> conditions = new ArrayList<>();
+        Set<String> earlierBareTypes = new HashSet<>();
         List<String> compositesSoFar = new ArrayList<>();
         for (HttpServiceType serviceType : serviceTypes) {
-            // In each service's match function, the composite identifiers are matched before the bare event types
             for (HttpRemoteFunction fn : serviceType.remoteFunctions()) {
                 if (!fn.matchOnEventType()) {
                     compositesSoFar.add(fn.functionName());
                 }
             }
+            // A bare event type an earlier service type has is matched there first, so it adds no case
+            Set<String> bareTypes = new LinkedHashSet<>();
+            Set<String> precedingComposites = new LinkedHashSet<>();
             for (HttpRemoteFunction fn : serviceType.remoteFunctions()) {
-                if (fn.matchOnEventType()) {
+                if (fn.matchOnEventType() && earlierBareTypes.add(fn.functionName())) {
                     bareTypes.add(fn.functionName());
                     String prefix = fn.functionName() + "_";
                     compositesSoFar.stream().filter(name -> name.startsWith(prefix))
                             .forEach(precedingComposites::add);
                 }
             }
+            if (bareTypes.isEmpty()) {
+                continue;
+            }
+            String condition = "eventType is " + singletonUnion(bareTypes);
+            if (!precedingComposites.isEmpty()) {
+                condition += " && " + identifierExpr + " !is " + singletonUnion(precedingComposites);
+            }
+            conditions.add(condition);
         }
-        if (bareTypes.isEmpty()) {
+        if (conditions.isEmpty()) {
             return identifierExpr;
         }
-        String condition = "eventType is " + singletonUnion(bareTypes);
-        if (!precedingComposites.isEmpty()) {
-            condition += " && " + identifierExpr + " !is " + singletonUnion(precedingComposites);
-        }
+        String condition = conditions.size() == 1 ? conditions.get(0)
+                : String.join(" || ", conditions.stream().map(clause -> "(" + clause + ")").toList());
         return String.format("(%s) ? eventType : %s", condition, identifierExpr);
     }
 
@@ -453,7 +467,8 @@ public class GeneratePostResourceFunctionNode implements Generator {
     }
 
     /**
-     * Builds {@code self.nativeHandler.requestReceived(...)}, which records the request before its body is read.
+     * Builds {@code self.nativeHandler.requestReceived(...)}, which records the request's arrival and its
+     * Content-Length.
      *
      * @param channel the served channel path
      * @return the statement

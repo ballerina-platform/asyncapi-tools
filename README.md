@@ -14,7 +14,7 @@ AsyncAPI definitions from Ballerina code:
 | A WebSocket definition (`ws`) | A WebSocket client for each channel |
 | A Ballerina WebSocket service | Its AsyncAPI definition |
 
-Install the tool with Ballerina Swan Lake Update 13 (2201.13.0) or later:
+Install the tool with Ballerina Swan Lake Update 14.2 (2201.14.2) or later:
 
 ```bash
 bal tool pull asyncapi
