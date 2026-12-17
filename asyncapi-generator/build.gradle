@@ -16,6 +16,15 @@
  *  under the License.
  */
 
+import org.apache.tools.ant.taskdefs.condition.Os
+import org.gradle.process.ExecOperations
+
+import javax.inject.Inject
+
+abstract class BalExecHelper {
+    @Inject abstract ExecOperations getExecOperations()
+}
+
 plugins {
     id 'java'
     id 'checkstyle'
@@ -150,6 +159,66 @@ test {
         suites "src/test/resources/testng.xml"
     }
     jvmArgs '-Dlog4j2.level=INFO'
+}
+
+// Compiles generated triggers against the native handler in this repository: packs the handler, pushes it to the
+// local repository (~/.ballerina/repositories/local) and builds the samples of GeneratedCodeCompilesTest with
+// `bal build`. Not part of `build`; run it with
+//   ./gradlew :asyncapi-generator:compileGeneratedSamples [-PbalOffline] [-PbalCommand=<path to bal>]
+// It uses the distribution this build unpacks unless -PbalCommand is given, and is skipped when there is no bal.
+// A relative -PbalCommand is resolved once against the directory Gradle was started from, so the same absolute
+// path is checked, run in native.handler and passed to the tests, which run in other directories.
+def balCommand = project.hasProperty('balCommand')
+        ? gradle.startParameter.currentDir.toPath().resolve(project.property('balCommand').toString())
+                .toAbsolutePath().normalize().toString()
+        : "${ballerinaDist}/bin/${Os.isFamily(Os.FAMILY_WINDOWS) ? 'bal.bat' : 'bal'}"
+def balOffline = project.hasProperty('balOffline')
+def nativeHandlerDir = rootProject.file('native.handler')
+def nativeHandlerVersion = (new File(nativeHandlerDir, 'Ballerina.toml').text =~ /(?m)^version\s*=\s*"([^"]+)"/)[0][1]
+
+tasks.register('pushNativeHandlerLocally') {
+    description = 'Packs the native handler and pushes it to the local Ballerina repository.'
+    dependsOn(copyStdlibs, ':native.handler:java-wrapper:jar')
+    def execHelper = project.objects.newInstance(BalExecHelper)
+    def javaHome = System.getProperty('java.home')
+    onlyIf('bal is available') {
+        def available = new File(balCommand).isFile()
+        if (!available) {
+            logger.lifecycle("Skipping: bal not found at ${balCommand}; generated code is not compiled")
+        }
+        return available
+    }
+    doLast {
+        def bal = balCommand.toLowerCase().endsWith('.bat') ? ['cmd', '/c', balCommand] : [balCommand]
+        [['pack'] + (balOffline ? ['--offline'] : []), ['push', '--repository=local']].each { args ->
+            execHelper.execOperations.exec {
+                workingDir nativeHandlerDir
+                environment 'JAVA_HOME', javaHome
+                commandLine bal + args
+            }
+        }
+    }
+}
+
+tasks.register('compileGeneratedSamples', Test) {
+    description = 'Builds generated triggers with bal against the native handler in this repository.'
+    group = 'verification'
+    dependsOn('pushNativeHandlerLocally', 'testClasses')
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useTestNG()
+    filter {
+        includeTestsMatching 'io.ballerina.asyncapi.generator.http.GeneratedCodeCompilesTest'
+    }
+    systemProperty 'ballerina.home', ballerinaDist
+    systemProperty 'bal.command', balCommand
+    systemProperty 'bal.offline', balOffline.toString()
+    systemProperty 'native.handler.version', nativeHandlerVersion
+    outputs.upToDateWhen { false }
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat 'full'
+    }
 }
 
 checkstyleMain.dependsOn(":checkstyle:build")

@@ -21,6 +21,7 @@ import io.ballerina.asyncapi.generator.GeneratorException;
 import io.ballerina.asyncapi.generator.http.extractor.EventIdentifierExtractor;
 import io.ballerina.asyncapi.generator.http.model.EventIdentifierConfig;
 import io.ballerina.asyncapi.generator.http.model.HttpServiceType;
+import io.ballerina.asyncapi.generator.http.model.ObservabilityConfig;
 import io.ballerina.asyncapi.generator.http.model.WebhookAuthConfig;
 import io.ballerina.asyncapi.generator.http.node.GenerateCryptoImportNode;
 import io.ballerina.asyncapi.generator.http.node.GenerateDispatcherServiceNode;
@@ -29,8 +30,10 @@ import io.ballerina.asyncapi.generator.http.node.GenerateLogImportNode;
 import io.ballerina.asyncapi.generator.http.node.GenerateNativeHandlerImportNode;
 import io.ballerina.asyncapi.generator.http.node.GenerateTimeImportNode;
 import io.ballerina.asyncapi.generator.http.utils.ChannelRoutes;
+import io.ballerina.asyncapi.generator.http.utils.ObservabilityCode;
 import io.ballerina.compiler.syntax.tree.ClassDefinitionNode;
 import io.ballerina.compiler.syntax.tree.ImportDeclarationNode;
+import io.ballerina.compiler.syntax.tree.ModuleMemberDeclarationNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
@@ -61,6 +64,7 @@ public class DispatcherGenerator {
     private final Optional<WebhookAuthConfig> webhookAuthConfig;
     private final boolean batched;
     private Map<String, String> formFieldConversions;
+    private ObservabilityConfig observability;
 
     /**
      * Creates a generator for the given service types, event identifier configuration, and optional
@@ -91,6 +95,17 @@ public class DispatcherGenerator {
      */
     public DispatcherGenerator withFormBodies(Map<String, String> formFieldConversions) {
         this.formFieldConversions = formFieldConversions;
+        return this;
+    }
+
+    /**
+     * Adds the module name and event metadata the listener passes to each dispatcher's native handler.
+     *
+     * @param observability the settings from {@code x-ballerina-observability}, or {@code null} to leave them out
+     * @return this generator
+     */
+    public DispatcherGenerator withObservability(ObservabilityConfig observability) {
+        this.observability = observability;
         return this;
     }
 
@@ -161,9 +176,14 @@ public class DispatcherGenerator {
         TextDocument textDocument = TextDocuments.from("");
         SyntaxTree syntaxTree = SyntaxTree.from(textDocument);
         ModulePartNode oldRoot = syntaxTree.rootNode();
+        List<ModuleMemberDeclarationNode> members = new ArrayList<>();
+        if (observability != null) {
+            members.addAll(ObservabilityCode.moduleMembers(observability));
+        }
+        members.add(classNode);
         ModulePartNode newRoot = oldRoot.modify()
                 .withImports(createNodeList(imports))
-                .withMembers(createNodeList(classNode))
+                .withMembers(createNodeList(members))
                 .apply();
         SyntaxTree modifiedTree = syntaxTree.replaceNode(oldRoot, newRoot);
 

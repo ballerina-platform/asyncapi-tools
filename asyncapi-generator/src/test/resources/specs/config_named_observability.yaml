@@ -1,0 +1,21 @@
+asyncapi: 2.6.0
+x-ballerina-event-identifier:
+  type: "header"
+  name: "X-Event"
+x-ballerina-auth:
+  header: X-Signature
+  signature:
+    algorithm: sha256
+    encoding: base64
+    headerFormat: $signature
+    input: "$config('observability') . $body"
+info:
+  title: Config Named Observability Test
+  version: 1.0.0
+channels:
+  events:
+    subscribe:
+      message:
+        x-ballerina-event-type: order_event
+        payload:
+          type: object

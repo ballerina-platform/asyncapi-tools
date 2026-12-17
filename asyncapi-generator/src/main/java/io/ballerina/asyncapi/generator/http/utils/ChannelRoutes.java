@@ -100,6 +100,18 @@ public final class ChannelRoutes {
     }
 
     /**
+     * The path a channel is served at, without the leading {@code /}, for example {@code callStatus}. The generated
+     * dispatcher names the channel this way when it reports events to the native handler.
+     *
+     * @param address the channel's address
+     * @return the path
+     * @throws GeneratorException if the address is empty or a segment is not a plain name
+     */
+    public static String servedPath(String address) throws GeneratorException {
+        return String.join("/", segments(address));
+    }
+
+    /**
      * The address's path segments, each a plain name ({@code [A-Za-z_][A-Za-z0-9_-]*}).
      *
      * @param address the channel's address

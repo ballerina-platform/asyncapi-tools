@@ -22,6 +22,7 @@ import io.ballerina.asyncapi.generator.http.model.WebhookAuthConfig;
 import io.ballerina.asyncapi.generator.http.utils.FormBodies;
 import io.ballerina.asyncapi.generator.http.utils.HeaderTemplateParser;
 import io.ballerina.asyncapi.generator.http.utils.HeaderTemplateParser.HeaderTemplate;
+import io.ballerina.asyncapi.generator.http.utils.ObservabilityCode;
 import io.ballerina.asyncapi.generator.http.utils.RsaPublicKeys;
 import io.ballerina.asyncapi.generator.http.utils.SignaturePayloadTemplateBuilder;
 import io.ballerina.asyncapi.generator.http.utils.SortedJsonBodies;
@@ -121,7 +122,8 @@ public class GenerateVerifyWebhookSignatureFuncNode implements Generator {
         // secret that would otherwise verify against an HMAC nobody meant to compute.
         statements.add(NodeParser.parseStatement(
                 "if webhookSecret is () || webhookSecret.trim() == \"\" {"
-                        + " return error(\"Unauthorized: Webhook Secret Not Configured\"); }"));
+                        + " return error(" + ObservabilityCode.literal(ObservabilityCode.SECRET_NOT_CONFIGURED)
+                        + "); }"));
 
         if (authConfig.freshnessHeader() != null) {
             addFreshnessCheckStatements(statements, authConfig.freshnessHeader(),
@@ -285,7 +287,8 @@ public class GenerateVerifyWebhookSignatureFuncNode implements Generator {
         statements.add(NodeParser.parseStatement(
                 "crypto:PublicKey|error publicKey = self." + RsaPublicKeys.RSA_PUBLIC_KEY_FUNC + "(webhookSecret);"));
         statements.add(NodeParser.parseStatement(
-                "if publicKey is error { return error(\"Unauthorized: Invalid Webhook Public Key\"); }"));
+                "if publicKey is error { return error("
+                        + ObservabilityCode.literal(ObservabilityCode.INVALID_PUBLIC_KEY) + "); }"));
         statements.add(NodeParser.parseStatement(String.format(
                 "byte[]|error receivedSignature = array:%s(%s);", decodeFunc, signatureVariable)));
         statements.add(NodeParser.parseStatement(

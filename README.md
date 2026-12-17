@@ -14,7 +14,7 @@ AsyncAPI definitions from Ballerina code:
 | A WebSocket definition (`ws`) | A WebSocket client for each channel |
 | A Ballerina WebSocket service | Its AsyncAPI definition |
 
-Install the tool with Ballerina Swan Lake Update 13 (2201.13.0) or later:
+Install the tool with Ballerina Swan Lake Update 14.2 (2201.14.2) or later:
 
 ```bash
 bal tool pull asyncapi
@@ -46,7 +46,7 @@ bal asyncapi --help
 
 ### Setting Up the Prerequisites
 
-1. OpenJDK 21 ([Adopt OpenJDK](https://adoptopenjdk.net/) or any other OpenJDK distribution)
+1. OpenJDK 25 ([Eclipse Temurin](https://adoptium.net/) or any other OpenJDK distribution)
 
    >**Info:** You can also use [Oracle JDK](https://www.oracle.com/java/technologies/javase-downloads.html). Set the JAVA_HOME environment variable to the pathname of the directory into which you installed JDK.
 
@@ -75,6 +75,17 @@ Execute the commands below to build from the source.
 4. To publish to maven local:
 
         ./gradlew clean build publishToMavenLocal
+
+5. To check that generated webhook triggers compile against the native handler in this repository (run it after
+   changing the generator's observability calls or the handler's API):
+
+        ./gradlew :asyncapi-generator:compileGeneratedSamples
+
+   It packs `native.handler`, pushes it to the local Ballerina repository (`~/.ballerina/repositories/local`), and
+   runs `bal build` on triggers generated from the generator's test definitions. It is not part of `build`. Add
+   `-PbalOffline` to build without Ballerina Central, using the dependencies already cached, and
+   `-PbalCommand=<path to bal>` to use a `bal` other than the distribution the build unpacks. Without a `bal`, it is
+   skipped.
 
 ## Contributing to Ballerina
 

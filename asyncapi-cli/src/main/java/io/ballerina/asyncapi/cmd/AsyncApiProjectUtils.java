@@ -33,8 +33,12 @@ import io.ballerina.projects.util.ProjectUtils;
 import io.ballerina.toml.syntax.tree.DocumentMemberDeclarationNode;
 import io.ballerina.toml.syntax.tree.DocumentNode;
 import io.ballerina.toml.syntax.tree.KeyValueNode;
+import io.ballerina.toml.syntax.tree.LiteralStringLiteralNode;
+import io.ballerina.toml.syntax.tree.StringLiteralNode;
 import io.ballerina.toml.syntax.tree.SyntaxTree;
 import io.ballerina.toml.syntax.tree.TableNode;
+import io.ballerina.toml.syntax.tree.Token;
+import io.ballerina.toml.syntax.tree.ValueNode;
 import io.ballerina.tools.diagnostics.Diagnostic;
 import io.ballerina.tools.text.LineRange;
 import io.ballerina.tools.text.TextDocument;
@@ -79,7 +83,7 @@ public final class AsyncApiProjectUtils {
                     if (tableNode.identifier().toSourceCode().trim().equals("package")) {
                         for (KeyValueNode field : tableNode.fields()) {
                             if (field.identifier().toSourceCode().trim().equals("name")) {
-                                return field.value().toSourceCode().trim().replaceAll("\"", "");
+                                return stringValue(field.value());
                             }
                         }
                     }
@@ -89,6 +93,17 @@ public final class AsyncApiProjectUtils {
             throw new AsyncApiCmdToolException(e, AsyncApiCmdToolDiagnostic.ASYNC_CLI_008);
         }
         throw new AsyncApiCmdToolException(AsyncApiCmdToolDiagnostic.ASYNC_CLI_008);
+    }
+
+    // The value of a TOML string, written in double quotes (basic) or single quotes (literal)
+    private static String stringValue(ValueNode value) {
+        if (value instanceof StringLiteralNode basic) {
+            return basic.content().map(Token::text).orElse("");
+        }
+        if (value instanceof LiteralStringLiteralNode literal) {
+            return literal.content().map(Token::text).orElse("");
+        }
+        return value.toSourceCode().trim().replaceAll("\"", "");
     }
 
     /**

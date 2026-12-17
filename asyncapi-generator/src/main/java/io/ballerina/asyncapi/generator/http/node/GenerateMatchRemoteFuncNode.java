@@ -151,7 +151,7 @@ public class GenerateMatchRemoteFuncNode implements Generator {
         for (HttpServiceType serviceType : serviceTypes) {
             GenerateMatchChunkFuncNode chunkGen =
                     new GenerateMatchChunkFuncNode(serviceType, eventIdentifierPath,
-                            isComposite ? "eventType" : null, !isBody);
+                            isComposite ? "eventType" : null, !isBody, GeneratePostResourceFunctionNode.ROOT_CHANNEL);
             chunkGenerators.add(chunkGen);
 
             String payloadVar = GenerateDispatcherServiceNode.PAYLOAD_VAR_NAME;

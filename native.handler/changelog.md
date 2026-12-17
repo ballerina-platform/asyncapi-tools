@@ -3,6 +3,26 @@
 All notable changes to this module are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0]
+
+### Added
+
+- Event-integration observability for generated webhook triggers: `NativeHandler.init` takes an optional
+  `ObservabilityConfig`, and `handleEvent`, `requestReceived`, `requestRejected`, `requestAcknowledged` and
+  `eventSkipped` record the `event_total`, `event_bytes_transferred_total`, `event_databinding_duration_seconds` and
+  `event_inprogress` metrics and tag the remote function's span.
+- A dependency on `ballerina/http`, to read the request's `Content-Length`. A request without one records no inbound
+  bytes or `event.size`.
+
+### Changed
+
+- The module needs Ballerina 2201.14.2 and Java 25.
+- With an `ObservabilityConfig`, the runtime's `requests_total` and `response_time_*` series of the remote function
+  carry the remote function as `entrypoint.function.name` (for example `onEvent`) instead of the HTTP resource, and
+  the HTTP request's span and metrics carry `protocol` `http_webhook`.
+- `new ()`, `invokeRemoteFunction` and `bindEventPayload` are unchanged, and a handler created with `new ()` records
+  nothing.
+
 ## [1.0.0]
 
 ### Changed

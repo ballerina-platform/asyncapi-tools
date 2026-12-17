@@ -18,14 +18,17 @@
 package io.ballerina.asyncapi.generator.http.generator;
 
 import io.ballerina.asyncapi.generator.GeneratorException;
+import io.ballerina.asyncapi.generator.http.model.ChannelObservability;
 import io.ballerina.asyncapi.generator.http.model.EventIdentifierConfig;
 import io.ballerina.asyncapi.generator.http.model.HttpRemoteFunction;
 import io.ballerina.asyncapi.generator.http.model.HttpServiceType;
+import io.ballerina.asyncapi.generator.http.model.ObservabilityConfig;
 import io.ballerina.asyncapi.generator.http.model.WebhookAuthConfig;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -81,7 +84,7 @@ public class DispatcherGeneratorTest {
         Assert.assertTrue(source.contains("badRequest.statusCode = http:STATUS_BAD_REQUEST;"), source);
         Assert.assertTrue(source.contains("string eventType = keyedEvents.keys()[0];"), source);
         Assert.assertTrue(
-                source.indexOf("keyedEvents.keys()[0]") < source.indexOf("check caller->respond(ackResponse)"),
+                source.indexOf("keyedEvents.keys()[0]") < source.indexOf("caller->respond(ackResponse)"),
                 "The key is read before the delivery is acknowledged: " + source);
         Assert.assertTrue(source.contains("self.matchRemoteFunc(payload, eventType)"),
                 "The key is matched like a header value: " + source);
@@ -113,7 +116,7 @@ public class DispatcherGeneratorTest {
                 "DISPATCHER_ENTERED trace log should be removed: " + source);
         Assert.assertFalse(source.contains("HANDLER_EXECUTED"),
                 "HANDLER_EXECUTED trace log should be removed: " + source);
-        Assert.assertTrue(source.contains("invokeRemoteFunction"),
+        Assert.assertTrue(source.contains("handleEvent("),
                 "The real remote-function invocation must survive removing its log wrapper: " + source);
     }
 
@@ -202,7 +205,7 @@ public class DispatcherGeneratorTest {
         int ackIndex = source.indexOf("ackResponse.statusCode = http:STATUS_OK;");
         int dispatchIndex = source.indexOf("boolean|error dispatchResult =");
         Assert.assertTrue(ackIndex >= 0, "Generated source should ack with STATUS_OK");
-        Assert.assertTrue(source.contains("check caller->respond(ackResponse);"),
+        Assert.assertTrue(source.contains("error? ackResult = caller->respond(ackResponse);"),
                 "Ack must be sent via a real http:Response with statusCode set - passing the status "
                         + "constant directly to respond() sends it as the response body instead, and the "
                         + "framework falls back to its default status for the method (201 for POST)");
@@ -226,7 +229,7 @@ public class DispatcherGeneratorTest {
         String source = new DispatcherGenerator(SINGLE_SERVICE, config, Optional.<WebhookAuthConfig>empty(), true)
                 .generate();
 
-        Assert.assertTrue(source.contains("json[] eventsArray = check payload.ensureType();"),
+        Assert.assertTrue(source.contains("json[]|error eventsArray = payload.ensureType();"),
                 "Batched dispatch should parse the body as a JSON array: " + source);
         Assert.assertTrue(source.contains("foreach json event in eventsArray"),
                 "Batched dispatch should iterate the array: " + source);
@@ -282,7 +285,7 @@ public class DispatcherGeneratorTest {
                         || source.contains("parseEventPayload"),
                 "No generated union type or event-to-type table should remain; the target type is "
                         + "discovered from the attached service's own remote function: " + source);
-        Assert.assertTrue(source.contains("bindEventPayload(serviceObj, eventFunction, payload)"),
+        Assert.assertTrue(source.contains("handleEvent(channel, eventName, serviceObj, eventFunction, payload)"),
                 "executeRemoteFunc should bind the raw payload against the attached service's remote "
                         + "function via the native handler: " + source);
     }
@@ -293,14 +296,14 @@ public class DispatcherGeneratorTest {
         String source = new DispatcherGenerator(SINGLE_SERVICE, config, Optional.<WebhookAuthConfig>empty(), false)
                 .generate();
 
+        // handleEvent binds the payload, then invokes the remote function with it
         int executeStart = source.indexOf("isolated function executeRemoteFunc");
-        int bindIndex = source.indexOf("bindEventPayload(");
-        int invokeIndex = source.indexOf("invokeRemoteFunction(");
-        Assert.assertTrue(executeStart >= 0 && bindIndex > executeStart,
+        int handleIndex = source.indexOf("handleEvent(");
+        Assert.assertTrue(executeStart >= 0 && handleIndex > executeStart,
                 "Binding belongs inside executeRemoteFunc, where the attached service is known, not in "
                         + "the post resource function: " + source);
-        Assert.assertTrue(invokeIndex > bindIndex,
-                "The payload must be bound before the user's remote function is invoked with it: " + source);
+        Assert.assertFalse(source.contains("bindEventPayload(") || source.contains("invokeRemoteFunction("),
+                "Binding and invoking go through one handleEvent call, so both are observed: " + source);
     }
 
     @Test
@@ -311,7 +314,7 @@ public class DispatcherGeneratorTest {
 
         // Passing the union to both calls fails to compile on Linux with --graalvm
         Assert.assertTrue(source.contains("service object {} serviceObj = genericService;"), source);
-        Assert.assertTrue(source.contains("invokeRemoteFunction(boundEvent, eventName, eventFunction, serviceObj)"),
+        Assert.assertTrue(source.contains("handleEvent(channel, eventName, serviceObj, eventFunction, payload)"),
                 source);
         Assert.assertFalse(source.contains("(genericService,") || source.contains(", genericService)"), source);
     }
@@ -407,5 +410,149 @@ public class DispatcherGeneratorTest {
             Assert.assertTrue(e.getMessage().contains("unknown") || e.getMessage().contains("Unsupported"),
                     "Exception should mention the unsupported identifier type");
         }
+    }
+    // Observability: the dispatcher reports each request and event to the native handler
+
+    // Whitespace is collapsed, so the checks do not depend on how the formatter breaks lines
+    private static String dispatcher(String type, String name, String path, boolean batched)
+            throws GeneratorException {
+        return new DispatcherGenerator(SINGLE_SERVICE, new EventIdentifierConfig(type, name, path),
+                Optional.<WebhookAuthConfig>empty(), batched).generate().replaceAll("\\s+", " ");
+    }
+
+    private static void assertBefore(String source, String first, String second) {
+        int firstIndex = source.indexOf(first);
+        int secondIndex = source.indexOf(second);
+        Assert.assertTrue(firstIndex >= 0 && secondIndex > firstIndex,
+                "'" + first + "' should come before '" + second + "': " + source);
+    }
+
+    @Test
+    void testBodyIdentifierReportsTheRequestAndItsEvent() throws GeneratorException {
+        String source = dispatcher("body", null, "event.type", false);
+
+        assertBefore(source, "self.nativeHandler.requestReceived(\"\", request);", "request.getJsonPayload()");
+        Assert.assertTrue(source.contains("if payload is error { self.nativeHandler.requestRejected(\"\", "
+                + "\"validation_failed\", http:STATUS_INTERNAL_SERVER_ERROR); return payload;"), source);
+        Assert.assertTrue(source.contains("json|error eventTypeField = payload.event.type;"), source);
+        Assert.assertTrue(source.contains("return eventTypeField;"), source);
+        assertBefore(source, "error? ackResult = caller->respond(ackResponse);",
+                "self.nativeHandler.requestAcknowledged(\"\", [eventType], ackResult);");
+        assertBefore(source, "self.nativeHandler.requestAcknowledged(\"\", [eventType], ackResult);",
+                "check ackResult;");
+        Assert.assertTrue(source.contains("self.nativeHandler.eventSkipped(\"\", eventType, \"no_handler_matched\");"),
+                source);
+        Assert.assertTrue(source.contains("self.executeRemoteFunc(payload, \"push\", \"RepositoryService\", "
+                + "\"onPush\", \"\")"), source);
+        Assert.assertTrue(source.contains("check self.nativeHandler.handleEvent(channel, eventName, serviceObj, "
+                + "eventFunction, payload);"), source);
+        Assert.assertTrue(source.contains("self.nativeHandler.eventSkipped(channel, eventName, "
+                + "\"no_handler_matched\");"), "an unattached service skips the event: " + source);
+        Assert.assertFalse(source.contains("check request.getJsonPayload()"), source);
+    }
+
+    @Test
+    void testDispatcherCreatesItsHandlerFromTheObservabilityConfig() throws GeneratorException {
+        String source = dispatcher("body", null, "event.type", false);
+
+        Assert.assertTrue(source.contains("private handler:NativeHandler nativeHandler;"), source);
+        Assert.assertTrue(source.contains("isolated function init(handler:ObservabilityConfig observability) {"),
+                source);
+        Assert.assertTrue(source.contains("self.nativeHandler = new (observability);"), source);
+        Assert.assertFalse(source.contains("EVENT_CHANNELS"),
+                "without observability settings no module-level metadata is written: " + source);
+    }
+
+    @Test
+    void testHeaderIdentifierReportsAMissingHeaderAsRejected() throws GeneratorException {
+        String source = dispatcher("header", "X-Event-Type", null, false);
+
+        Assert.assertTrue(source.contains("error? ackResult = caller->respond(badRequest); "
+                + "self.nativeHandler.requestRejected(\"\", \"validation_failed\", "
+                + "http:STATUS_BAD_REQUEST, ackResult); return ackResult;"), source);
+        Assert.assertTrue(source.contains("self.nativeHandler.requestAcknowledged(\"\", [eventType], ackResult);"),
+                source);
+    }
+
+    @Test
+    void testCompositeIdentifierAcknowledgesTheCompoundIdentifier() throws GeneratorException {
+        String source = dispatcher("composite", "X-Event", "action", false);
+
+        Assert.assertTrue(source.contains("self.nativeHandler.requestAcknowledged(\"\", [eventIdentifier], "
+                + "ackResult);"), source);
+        Assert.assertTrue(source.contains("self.nativeHandler.eventSkipped(\"\", eventIdentifier, "
+                + "\"no_handler_matched\");"), source);
+    }
+
+    @Test
+    void testBodyKeyIdentifierReportsAMalformedBodyAsRejected() throws GeneratorException {
+        String source = dispatcher("body-key", null, "events", false);
+
+        assertBefore(source, "if keyedEvents !is map<json> || keyedEvents.length() != 1 {",
+                "self.nativeHandler.requestRejected(\"\", \"validation_failed\", http:STATUS_BAD_REQUEST, "
+                        + "ackResult);");
+    }
+
+    @Test
+    void testBatchedDeliveryAcknowledgesEveryEvent() throws GeneratorException {
+        String source = dispatcher("body", null, "data.kind", true);
+
+        Assert.assertTrue(source.contains("if eventsArray is error {"), source);
+        Assert.assertTrue(source.contains("string[] eventIdentifiers = from json event in eventsArray"), source);
+        Assert.assertTrue(source.contains("let json|error identifier = event.data.kind"), source);
+        assertBefore(source, "string[] eventIdentifiers", "error? ackResult = caller->respond(ackResponse);");
+        Assert.assertTrue(source.contains("self.nativeHandler.requestAcknowledged(\"\", eventIdentifiers, "
+                + "ackResult);"), source);
+        // An element without an identifier never reaches a handler
+        assertBefore(source, "if eventTypeField is error {",
+                "self.nativeHandler.eventSkipped(\"\", \"\", \"validation_failed\");");
+        Assert.assertTrue(source.contains("self.nativeHandler.eventSkipped(\"\", elementEventType, "
+                + "\"no_handler_matched\");"), source);
+    }
+
+    @Test
+    void testBatchedHeaderIdentifierRepeatsTheHeaderPerEvent() throws GeneratorException {
+        String source = dispatcher("header", "X-Event", null, true);
+
+        Assert.assertTrue(source.contains("string[] eventIdentifiers = from json _ in eventsArray select eventType;"),
+                source);
+    }
+
+    @Test
+    void testChannelResourcesReportTheirOwnChannel() throws GeneratorException {
+        List<HttpServiceType> channels = List.of(
+                new HttpServiceType("CallStatus", List.of(new HttpRemoteFunction("completed", "CallEvent")),
+                        "callStatus", new EventIdentifierConfig("body", null, "CallStatus")),
+                new HttpServiceType("SmsStatus", List.of(new HttpRemoteFunction("delivered", "SmsEvent")),
+                        "sms/status", new EventIdentifierConfig("header", "X-Status", null)));
+        String source = new DispatcherGenerator(channels, null, Optional.<WebhookAuthConfig>empty(), false)
+                .generate();
+
+        Assert.assertTrue(source.contains("self.nativeHandler.requestReceived(\"callStatus\", request);"), source);
+        Assert.assertTrue(source.contains("self.nativeHandler.requestReceived(\"sms/status\", request);"), source);
+        Assert.assertTrue(source.contains("self.nativeHandler.requestAcknowledged(\"sms/status\", [eventType], "
+                + "ackResult);"), source);
+        Assert.assertTrue(source.contains("self.executeRemoteFunc(payload, \"completed\", \"CallStatusService\", "
+                + "\"onCompleted\", \"callStatus\")"), source);
+        Assert.assertTrue(source.contains("\"onDelivered\", \"sms/status\")"), source);
+    }
+
+    @Test
+    void testObservabilityMetadataIsWrittenAboveTheDispatcher() throws GeneratorException {
+        ObservabilityConfig observability = new ObservabilityConfig("twilio.trigger",
+                new ChannelObservability("notification", Map.of(), Map.of(), null, null, "epoch_millis"),
+                Map.of("callStatus", new ChannelObservability("message", Map.of("completed", "update"),
+                        Map.of("completed", "delivered"), "CallSid", "Timestamp", "rfc5322")));
+        String source = new DispatcherGenerator(SINGLE_SERVICE, new EventIdentifierConfig("body", null, "type"),
+                Optional.<WebhookAuthConfig>empty(), false).withObservability(observability).generate();
+
+        Assert.assertTrue(source.contains("const OBSERVABILITY_MODULE = \"twilio.trigger\";"), source);
+        Assert.assertTrue(source.contains("final readonly & handler:ChannelObservability EVENT_DEFAULTS = {};"),
+                source);
+        Assert.assertTrue(source.contains("final readonly & map<handler:ChannelObservability> EVENT_CHANNELS = "
+                + "{\"callStatus\": {eventType: \"message\", eventTypes: {\"completed\": \"update\"}, "
+                + "confirmations: {\"completed\": \"delivered\"}, eventIdField: \"CallSid\", "
+                + "createdField: \"Timestamp\", createdFormat: \"rfc5322\"}};"), source);
+        assertBefore(source, "EVENT_CHANNELS", "service class DispatcherService");
     }
 }

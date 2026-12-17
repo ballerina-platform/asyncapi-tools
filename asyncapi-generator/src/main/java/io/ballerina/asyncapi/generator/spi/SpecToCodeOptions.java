@@ -30,12 +30,23 @@ public final class SpecToCodeOptions {
     private final boolean includeTestFiles;
     private final Consumer<SpecWarning> warnings;
     private final boolean serviceSide;
+    private final String packageName;
 
     private SpecToCodeOptions(Builder builder) {
         this.licenseHeader = builder.licenseHeader;
         this.includeTestFiles = builder.includeTestFiles;
         this.warnings = builder.warnings;
         this.serviceSide = builder.serviceSide;
+        this.packageName = builder.packageName;
+    }
+
+    /**
+     * Returns the name of the package the code is generated into.
+     *
+     * @return the package name, or {@code null} when unknown
+     */
+    public String getPackageName() {
+        return packageName;
     }
 
     /**
@@ -82,6 +93,7 @@ public final class SpecToCodeOptions {
         private boolean includeTestFiles = false;
         private Consumer<SpecWarning> warnings = warning -> { };
         private boolean serviceSide = false;
+        private String packageName;
 
         /**
          * Sets the license header.
@@ -124,6 +136,17 @@ public final class SpecToCodeOptions {
          */
         public Builder withServiceSide(boolean serviceSide) {
             this.serviceSide = serviceSide;
+            return this;
+        }
+
+        /**
+         * Sets the name of the package the code is generated into.
+         *
+         * @param packageName the package name, or {@code null} when unknown
+         * @return this builder
+         */
+        public Builder withPackageName(String packageName) {
+            this.packageName = packageName;
             return this;
         }
 

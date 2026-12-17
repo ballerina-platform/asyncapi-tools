@@ -49,7 +49,20 @@ public class NativeHttpToEventAdaptor {
 
     public static Object invokeRemoteFunction(Environment env, BObject adaptor, BMap<BString, Object> message,
                                               BString eventName, BString eventFunction, BObject serviceObj) {
-        Object[] args = new Object[]{message, true};
+        return invoke(env, message, eventFunction, serviceObj);
+    }
+
+    /**
+     * Calls a remote function of the attached service with an already-bound event.
+     *
+     * @param env           the environment of the calling strand
+     * @param event         the bound event
+     * @param eventFunction the remote function
+     * @param serviceObj    the attached service
+     * @return the function's result, or an error when the call fails
+     */
+    public static Object invoke(Environment env, Object event, BString eventFunction, BObject serviceObj) {
+        Object[] args = new Object[]{event, true};
         return env.yieldAndRun(() -> {
             try {
                 return env.getRuntime().callMethod(serviceObj, eventFunction.getValue(), null, args);

@@ -259,6 +259,19 @@ public class HttpCmdUnitTest extends CmdTestBase {
         Assert.assertFalse(Files.exists(pkg.resolve("lib")));
     }
 
+    @Test(description = "Code generated into a directory nested under modules/ takes the module tag from the "
+            + "package's Ballerina.toml")
+    public void testNestedModuleDirectoryUsesThePackageName() throws Exception {
+        Path pkg = newPackage("nestedmodule");
+        Path nested = pkg.resolve("modules").resolve("events").resolve("inner");
+        generateTiny("-o", nested.toString());
+        Assert.assertTrue(getErr().isEmpty(), "Err: " + getErr());
+        Assert.assertTrue(Files.readString(nested.resolve("dispatcher_service.bal"))
+                .contains("const OBSERVABILITY_MODULE = \"nestedmodule\";"), "The package name is the module tag");
+        Assert.assertEquals(HttpProtocolCommand.packageName(nested), "nestedmodule");
+        Assert.assertNull(HttpProtocolCommand.packageName(tmpDir.resolve("no-package")));
+    }
+
     @Test(description = "Running again with nothing changed is quiet and writes nothing")
     public void testRerunIsUnchanged() throws Exception {
         Path pkg = newPackage("rerun");

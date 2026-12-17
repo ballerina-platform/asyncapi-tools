@@ -29,16 +29,11 @@ checkstyle {
 }
 
 def excludePattern = '**/module-info.java'
-tasks.withType(Checkstyle) {
+tasks.withType(Checkstyle).configureEach {
     exclude excludePattern
+    dependsOn(":checkstyle:downloadCheckstyleRuleFiles", ":checkstyle:compileTestJava", ":checkstyle:checkstyleMain",
+            ":checkstyle:checkstyleTest", ":checkstyle:test", ":checkstyle:processTestResources")
 }
-
-checkstyleMain.dependsOn(":checkstyle:downloadCheckstyleRuleFiles")
-checkstyleMain.dependsOn(":checkstyle:compileTestJava")
-checkstyleMain.dependsOn(":checkstyle:checkstyleMain")
-checkstyleMain.dependsOn(":checkstyle:checkstyleTest")
-checkstyleMain.dependsOn(":checkstyle:test")
-checkstyleMain.dependsOn(":checkstyle:processTestResources")
 
 compileJava {
     doFirst {
@@ -47,4 +42,13 @@ compileJava {
         ]
         classpath = files()
     }
+}
+
+dependencies {
+    testImplementation "org.testng:testng:${testngVersion}"
+    testImplementation group: 'org.ballerinalang', name: 'ballerina-runtime', version: "${ballerinaLangVersion}"
+}
+
+test {
+    useTestNG()
 }

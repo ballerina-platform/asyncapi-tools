@@ -501,6 +501,45 @@ The generated dispatch tests name each payload file after the message's key in `
 `tests/resources/trigger_payloads/loginSuccess.json`), because an event type such as a URI cannot be a file name,
 and check that each event reaches only its own remote function.
 
+## Observability
+
+`x-ballerina-observability` says how the generated listener's events are labelled in the `event_*` metrics and in
+traces. The generated dispatcher passes these values to `ballerinax/asyncapi.native.handler` (1.1.0 or later), which
+records the metrics and tags the spans. Every value must be one the observability design allows; anything else stops
+generation with an error, as does an unknown key.
+
+| Where | Key | Value |
+|-------|-----|-------|
+| Document | `module` | The `module` tag: the trigger's package name, for example `twilio.trigger`. Without it, the package name in the `Ballerina.toml` of the package the code is generated into is used; with neither, generation fails. |
+| Document, channel | `eventType` | The default `event.type` of the channel's events: `message`, `create`, `update`, `delete`, `read`, `truncate`, `notification`, `schema_change` or `transaction`. Defaults to `notification`. |
+| Document, channel | `eventId` | The dot-separated payload path of the event's ID. It goes on the handler span as `event.id`, never on a metric. |
+| Document, channel | `created` | `{field, format}`: the payload path of the event's creation time and how it is written, `epoch_millis` (the default), `epoch_seconds`, `rfc3339` or `rfc5322`. It goes on the handler span as `event.created`, in milliseconds. |
+| Message | `eventType` | The `event.type` of this event, overriding its channel's. |
+| Message | `confirmed` | For providers that report delivery: the `confirmed` outcome this event reports, `delivered`, `read`, `undelivered` or `failed`. |
+
+A channel's values override the document's. Channels served by one resource (every channel, unless the channels
+declare their own `x-ballerina-event-identifier`) are merged: they must agree on `eventId` and `created`, and an event
+type that appears on several of them must have the same values on each. When they disagree on the default
+`eventType`, an event the listener does not know gets the document's.
+
+```yaml
+x-ballerina-observability:
+  module: twilio.trigger
+channels:
+  callStatus:
+    address: callStatus
+    x-ballerina-observability:
+      eventId: CallSid
+      created: {field: Timestamp, format: rfc5322}
+    messages:
+      callCompleted:
+        x-ballerina-event-type: completed
+        x-ballerina-observability: {confirmed: delivered}
+```
+
+The generated code reports each request and event; it records nothing unless observability is enabled in
+`Config.toml`. A verification handshake is not an event and is not counted.
+
 ## Backwards Compatibility
 
 If `x-ballerina-auth` only declares `header` (no nested `signature` block), generation defaults to the

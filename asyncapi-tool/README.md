@@ -12,7 +12,7 @@ What the tool generates depends on the protocol and on what you give it as input
 
 Webhooks only go one way, from a definition to code. Generating a definition from Ballerina code works for WebSocket services only, not for webhook listeners.
 
-The tool requires Ballerina Swan Lake Update 13 (2201.13.0) or later.
+The tool requires Ballerina Swan Lake Update 14.2 (2201.14.2) or later and Java 25. Generated webhook listeners depend on `ballerinax/asyncapi.native.handler` 1.1.0 or later, which needs the same distribution.
 
 ## Usage
 
@@ -213,6 +213,15 @@ The extensions starting with `x-ballerina` tell the tool how to dispatch events.
 
 4\. `x-ballerina-auth` (optional) - How the listener verifies that a request really comes from the event source, for example an HMAC signature header. See the [webhook signature DSL reference](https://github.com/ballerina-platform/asyncapi-tools/blob/main/docs/webhook-dsl-reference.md).
 
+5\. `x-ballerina-observability` - How the listener's events are labelled in metrics and traces. `module` names the trigger; without it, the tool uses the package name from the `Ballerina.toml` of the package it generates into, and stops with an error if there is none. The other values are optional. See [Observability](https://github.com/ballerina-platform/asyncapi-tools/blob/main/docs/webhook-dsl-reference.md#observability).
+
+```yaml
+x-ballerina-observability:
+  module: slack.trigger
+```
+
+>**Note:** This is a breaking change for programmatic use: `CodeGenOrchestrator.specToCode` now fails with a `GeneratorException` when it gets no package name (`SpecToCodeOptions.Builder.withPackageName`), the definition has no `x-ballerina-observability.module`, and the output directory has no `Ballerina.toml`.
+
 ### Generated files
 
 Generating a listener writes these files:
@@ -271,6 +280,10 @@ service AppService on webhookListener {
 ```
 
 3\. Execute `bal run`.
+
+### Observability
+
+The generated dispatcher reports every request and event to `ballerinax/asyncapi.native.handler`, which records the `event_*` metrics and tags the remote function's span. Nothing is recorded unless observability is enabled in `Config.toml`. The remote function's span, and the `requests_total` series for it, exist only when the program that uses the trigger is built with `observabilityIncluded = true` under `[build-options]`.
 
 ### Choosing the path
 
